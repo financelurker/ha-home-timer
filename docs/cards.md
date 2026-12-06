@@ -20,7 +20,7 @@ One card shows what the station does and offers what fits right now – one grid
 | State | Shows | Buttons |
 |---|---|---|
 | Ready | – | the station's presets, two per row (with more than six: the first five and *More*); below them **Custom timer**, full width |
-| Running | the time left, big; the timer's name and when it ends; a progress bar | *Pause*, *Stop*, *+1 min*, *+5 min* |
+| Running | the time left, big; the timer's name and when it ends; a bar of what is left, draining like a kitchen timer | *Pause*, *Stop*, *+1 min*, *+5 min* |
 | Paused | the time left, dimmed | *Resume*, *Stop*, *+1 min*, *+5 min* |
 | Ringing | the whole card red, the overtime (from an hour on "+1 h 05") | *Stop*, *+1 min · ring again later* (then the card says *Snoozed*) |
 
@@ -32,9 +32,9 @@ One card shows what the station does and offers what fits right now – one grid
 
 ### Power stations
 
-A [power station](power.md) that rings when its appliance is done shows one estimate instead of a countdown – "~4 min", from its usual duration – with the time it has been running and the power. *Don't ring* stops the timer for this run only; the appliance runs on (with *Undo*). While the station is still learning – fewer than 3 runs marked – *It's done* marks the real end of the run going on (the station's *Done now* button), and the card says how many runs are marked. Switched off, the card shows its last run.
+A [power station](power.md) that rings when its appliance is done shows one estimate instead of a countdown – "~4 min", from its usual duration – with the time it has been running and the power; its bar is dashed, as every estimate. *Don't ring* stops the timer for this run only; the appliance runs on (with *Undo*). While the station is still learning – fewer than 3 runs marked – *It's done* marks the real end of the run going on (the station's *Done now* button), and the card says how many runs are marked. Switched off, the card shows its last run.
 
-A power station that starts a preset when switched on works like a station by hand. A station that [follows WashData](washdata.md#on-the-card) shows WashData's time left, program, phase and progress, with the program's phases under the bar.
+A power station that starts a preset when switched on works like a station by hand. A station that [follows WashData](washdata.md#on-the-card) shows WashData's time left – steadied, as a range while WashData jumps – with program, phase and power, a dashed bar of what is left and the program's phases under it.
 
 ## Area card
 

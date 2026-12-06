@@ -77,7 +77,7 @@ class StationTimerSensor(StationEntity, SensorEntity):
     # not recorded: what changes all the time, and WashData's live values (it records them itself)
     _unrecorded_attributes = frozenset({
         "source", "remaining", "overtime", "elapsed",
-        "power", "progress", "remaining_minutes", "total_minutes", "phase", "phases",
+        "power", "progress", "remaining_min", "remaining_max", "remaining_min_at", "total_minutes", "phase", "phases",
     })
 
     def __init__(self, engine, station, key) -> None:
