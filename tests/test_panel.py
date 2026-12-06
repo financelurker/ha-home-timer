@@ -239,7 +239,7 @@ async def test_setting_survives_a_restart(hass: HomeAssistant, hass_storage) -> 
     assert get_settings(hass) == {"sidebar": True}
 
 
-@pytest.mark.parametrize("path", ["home-timer-panel.js", "i18n/en.json", "i18n/de.json", "vendor/lit.js"])
+@pytest.mark.parametrize("path", ["home-timer-panel.js", "home-timer-card.js", "i18n/en.json", "i18n/de.json", "vendor/lit.js"])
 def test_frontend_files_exist(path: str) -> None:
     from custom_components.home_timer.panel import FRONTEND
 

@@ -328,6 +328,15 @@ def main() -> None:
             go(page, "/dashboard-timers/cards", 5000)
             check("the cards are defined", page.evaluate("!!customElements.get('home-timer-station-card') && !!customElements.get('home-timer-area-card')"))
             page.screenshot(path=OUT / "cards.png")
+            # Overview Plus device rules: the station card with the area's device shows the area card
+            check("an area's device gets the area card", page.evaluate("""() => {
+                const hass = document.querySelector('home-assistant').hass;
+                const el = document.createElement('home-timer-station-card');
+                el.setConfig({type: 'custom:home-timer-station-card', device: hass.entities['sensor.kitchen_home_timer_timers'].device_id});
+                el.hass = hass;
+                document.body.appendChild(el);
+                return new Promise((ok) => setTimeout(() => { const r = !!el.shadowRoot.querySelector('home-timer-area-card'); el.remove(); ok(r); }, 1500));
+            }"""))
             hob = page.locator("home-timer-station-card").nth(0)
             area = page.locator("home-timer-area-card")
             hass_js = "document.querySelector('home-assistant').hass"

@@ -615,6 +615,15 @@ class HomeTimerStationCard extends HomeTimerCardBase {
     if (!this.hass || !this._config || !this._t) return nothing;
     const entityId = resolveEntity(this.hass, this._config, "station");
     const st = entityId && this.hass.states[entityId];
+    if (!st && this._config.device && resolveEntity(this.hass, this._config, "timers")) {
+      // the area's Home Timer device (one Overview Plus rule for all of Home Timer's devices): the area card
+      if (!this._areaCard) {
+        this._areaCard = document.createElement("home-timer-area-card");
+        this._areaCard.setConfig(this._config);
+      }
+      this._areaCard.hass = this.hass;
+      return this._areaCard;
+    }
     if (!st) return this.missing(entityId);
     const a = st.attributes;
     const name = this._config.name || a.friendly_name || entityId;

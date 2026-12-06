@@ -30,6 +30,7 @@ Also per area, but not on its device: `todo.<area>_timers` (*Home Timer: Kitchen
 | `next_end` | when the next active timer runs out (ISO timestamp), or empty |
 | `next_name` | that timer's name |
 | `timers` | all timers, ringing first, then by remaining time, open timers last (not recorded in the history) |
+| `quick_timers` | the names of the area's quick timers (for the [area card](cards.md#area-card); not recorded) |
 
 Each entry of `timers`:
 
@@ -87,11 +88,14 @@ Attributes of `sensor.<area>_<station>`:
 | Attribute | Description |
 |---|---|
 | `presets` | the station's preset names (always) |
+| `manual_controls` | whether presets and a custom timer can be started by hand (not for a power station that rings when done or warns) |
 | `timer_id`, `timer_name`, `preset` | the timer, while there is one |
 | `duration`, `remaining`, `overtime` | seconds (`remaining` and `overtime` when the state was written; not recorded) |
 | `started_at`, `ends_at`, `finished_at` | ISO timestamps |
 | `note`, `source` | as given at the start (`source` is not recorded) |
 | `elapsed` | seconds since it started (not recorded) |
 | `by_power`, `running`, `power_sensor`, `done_rule`, `steps_met` | power stations: the kind (`until_off`, `start_preset`, `warn`), whether the appliance runs, its sensor, the done rule in words (`until_off` only), how many of its steps are met in the run going on (with more than one step) |
+| `usual_duration`, `last_run` | power stations: the median of the last runs and the last run, in seconds (empty before the first) |
+| `marked_runs`, `learning`, `marked_now` | power stations that ring when done: how many stored runs are marked (not left out), whether that is fewer than the 3 the panel needs for suggestions, and whether *Done now* was pressed in the run going on |
 
 Actions, events and device triggers: see [Automations](automations.md). States and options: see [Timers](timers.md).
