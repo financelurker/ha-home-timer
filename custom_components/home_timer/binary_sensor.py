@@ -24,7 +24,7 @@ async def async_setup_entry(
     for station in engine.stations.values():
         async_add_entities([StationRingingSensor(engine, station, "ringing")], config_subentry_id=station.id)
         wanted.add(f"{station.id}_ringing")
-        if station.by_power:
+        if station.by_power or station.washdata is not None:
             sensor = ApplianceRunningSensor(engine, station, "appliance_running")
             wanted.add(f"{station.id}_appliance_running")
             async_add_entities([sensor], config_subentry_id=station.id)
@@ -53,7 +53,7 @@ class StationRingingSensor(StationEntity, BinarySensorEntity):
 
 
 class ApplianceRunningSensor(StationEntity, BinarySensorEntity):
-    """The power station's appliance runs (power above "runs above")."""
+    """The power station's appliance runs (power above "runs above"), or WashData's cycle goes on."""
 
     _attr_device_class = BinarySensorDeviceClass.RUNNING
 

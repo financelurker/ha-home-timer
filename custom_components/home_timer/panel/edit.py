@@ -24,11 +24,16 @@ from ..stations import (
     CONF_MODE,
     CONF_POWER,
     CONF_PRESETS,
+    CONF_WASHDATA,
     KIND_START_PRESET,
     KIND_UNTIL_OFF,
     KINDS,
     MODE_MANUAL,
     MODE_POWER,
+    MODE_WASHDATA,
+    MODES,
+    ON_DONE,
+    ON_DONE_RING,
     POWER_DEFAULTS,
 )
 
@@ -147,11 +152,14 @@ def check_done(raw: Any) -> tuple[dict[str, Any], Errors]:
     return {"steps": out}, errors
 
 
-def check_station(raw: Any, other_names: list[str], sensor_exists: Any = None) -> tuple[str, dict[str, Any], Errors]:
+def check_station(
+    raw: Any, other_names: list[str], sensor_exists: Any = None, washdata_device: Any = None
+) -> tuple[str, dict[str, Any], Errors]:
     """A station: (title, subentry data, errors).
 
     ``other_names``: the names of the area's other stations (names are unique per
     area). ``sensor_exists(entity_id)``: whether a power sensor is known.
+    ``washdata_device(device_id)``: whether WashData watches that device.
     """
     raw = raw if isinstance(raw, dict) else {}
     errors: Errors = {}
@@ -163,7 +171,7 @@ def check_station(raw: Any, other_names: list[str], sensor_exists: Any = None) -
     presets, preset_errors = check_presets(raw.get(CONF_PRESETS))
     errors.update(preset_errors)
     mode = raw.get(CONF_MODE, MODE_MANUAL)
-    if mode not in (MODE_MANUAL, MODE_POWER):
+    if mode not in MODES:
         errors[CONF_MODE] = "invalid"
         mode = MODE_MANUAL
     data: dict[str, Any] = {CONF_ICON: _text(raw.get(CONF_ICON), 100) or None, CONF_PRESETS: presets, CONF_MODE: mode}
@@ -174,7 +182,27 @@ def check_station(raw: Any, other_names: list[str], sensor_exists: Any = None) -
         data[CONF_POWER] = power
         if mode == MODE_POWER:  # a manual station keeps its power settings (invalid values reset), unchecked
             errors.update(power_errors)
+    washdata_raw = raw.get(CONF_WASHDATA) if isinstance(raw.get(CONF_WASHDATA), dict) else {}
+    if mode == MODE_WASHDATA or washdata_raw:
+        washdata, washdata_errors = _check_washdata(washdata_raw, washdata_device)
+        data[CONF_WASHDATA] = washdata
+        if mode == MODE_WASHDATA:
+            errors.update(washdata_errors)
     return name, data, errors
+
+
+def _check_washdata(raw: dict[str, Any], washdata_device: Any) -> tuple[dict[str, Any], Errors]:
+    errors: Errors = {}
+    device = raw.get("device") if isinstance(raw.get("device"), str) else ""
+    if not device:
+        errors["washdata.device"] = "washdata_device_required"
+    elif washdata_device is not None and not washdata_device(device):
+        errors["washdata.device"] = "unknown_washdata_device"
+    on_done = raw.get("on_done", ON_DONE_RING)
+    if on_done not in ON_DONE:
+        errors["washdata.on_done"] = "invalid"
+        on_done = ON_DONE_RING
+    return {"device": device, "on_done": on_done}, errors
 
 
 def _check_power(raw: dict[str, Any], presets: list[dict[str, Any]], sensor_exists: Any) -> tuple[dict[str, Any], Errors]:

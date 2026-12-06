@@ -40,6 +40,7 @@ from ..const import CONF_AREA_ID, DOMAIN
 from ..learn import MIN_MARKED, SEARCHES, Cancelled, forget_searches, search
 from ..runs import CURRENT, KEEP, RereadError, async_reread_run, compact, simulate, summary
 from ..stations import CONF_PRESETS, SUBENTRY_STATION, PowerConfig
+from ..washdata import is_washdata_device
 from .edit import check_options, check_presets, check_station, draft_power
 from .settings import async_save_settings, get_settings
 from .view import area_options, config_view, version
@@ -148,7 +149,10 @@ def ws_station_save(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     others = [s.title for s in entry.subentries.values() if s.subentry_type == SUBENTRY_STATION and s.subentry_id != station_id]
     registry = er.async_get(hass)
     title, data, errors = check_station(
-        msg["station"], others, lambda e: hass.states.get(e) is not None or registry.async_get(e) is not None
+        msg["station"],
+        others,
+        lambda e: hass.states.get(e) is not None or registry.async_get(e) is not None,
+        lambda d: is_washdata_device(hass, d),
     )
     if errors:
         connection.send_result(msg["id"], {"errors": errors})

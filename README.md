@@ -22,6 +22,7 @@
 - **[Dashboard cards](https://github.com/financelurker/ha-home-timer/blob/main/docs/cards.md):** a card per station and one per area, built in – the time left big, presets and a custom time, pause, stop, ringing in red, *Undo* after a stop.
 - **[Dashboard controls](https://github.com/financelurker/ha-home-timer/blob/main/docs/timers.md#starting-timers-from-a-dashboard)** for timers without a station: quick timers as switches (one tap starts and stops), a custom duration, "save as preset".
 - **[Power stations](https://github.com/financelurker/ha-home-timer/blob/main/docs/power.md):** a power sensor starts the timer – it rings when the appliance is done (e.g. a moka pot), starts a preset when switched on, or warns if it runs too long. Every run is [stored with its power curve](https://github.com/financelurker/ha-home-timer/blob/main/docs/power.md#runs).
+- **[Stations by WashData](https://github.com/financelurker/ha-home-timer/blob/main/docs/washdata.md):** a washer, dryer or dishwasher that WashData watches rings until acknowledged when its cycle is done, on the same card – with WashData's program, phase and time left.
 - **[Device triggers](https://github.com/financelurker/ha-home-timer/blob/main/docs/automations.md#device-triggers)** per station and per area: started, finished, reminder, acknowledged, restored.
 - **[Its own panel](https://github.com/financelurker/ha-home-timer/blob/main/docs/panel.md):** every station in one bar, its runs, rules and settings on tabs, with what each station does right now – also on the phone.
 
@@ -64,6 +65,7 @@ Without the button: HACS → ⋮ → **Custom repositories** → add `https://gi
 | [The panel](https://github.com/financelurker/ha-home-timer/blob/main/docs/panel.md) | opening it, areas, area options, stations, saving |
 | [Stations and presets](https://github.com/financelurker/ha-home-timer/blob/main/docs/stations.md) | adding a station, presets, its device and entities, one timer per station |
 | [Power stations](https://github.com/financelurker/ha-home-timer/blob/main/docs/power.md) | stations started by a power sensor: kinds, done rules, entities |
+| [Stations by WashData](https://github.com/financelurker/ha-home-timer/blob/main/docs/washdata.md) | following a WashData device: setting it up, its states, the card, automations |
 | [Dashboard cards](https://github.com/financelurker/ha-home-timer/blob/main/docs/cards.md) | the station card and the area card: states, custom time, undo, options, Overview Plus |
 | [Timers](https://github.com/financelurker/ha-home-timer/blob/main/docs/timers.md) | dashboard controls and quick timers, life cycle, ringing, to-do list, options, restarts |
 | [Automations](https://github.com/financelurker/ha-home-timer/blob/main/docs/automations.md) | actions, events and device triggers, with YAML examples |

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import sys
@@ -396,6 +397,49 @@ def main() -> None:
             page.set_viewport_size({"width": 390, "height": 1600})
             go(page, "/dashboard-timers/cards", 4000)
             page.screenshot(path=OUT / "cards-phone.png", full_page=True)
+            page.set_viewport_size({"width": 1366, "height": 860})
+        if want("washdata"):
+            # a washer following WashData (the test double; python washdata.py first)
+            hass_js = "document.querySelector('home-assistant').hass"
+            wd = lambda **v: page.evaluate(f"{hass_js}.callService('ha_washdata', 'set', {json.dumps(v)})")
+            wd(washer_state="off", washer_program="off", current_phase=None, time_remaining=None, total_duration=None, cycle_progress=None, current_power=0)
+            page.set_viewport_size({"width": 1366, "height": 700})
+            go(page, "/dashboard-timers/laundry", 4000)
+            card = page.locator("home-timer-station-card").first
+            shots = []
+
+            def step(name, wait=1500, **values):
+                if values:
+                    wd(**values)
+                page.wait_for_timeout(wait)
+                card.screenshot(path=OUT / f"wd-{name}.png")
+                shots.append(name)
+                return card.locator(".st").inner_text()
+
+            check("off", "Off" in step("off"))
+            check("started: running, detecting", "Running" in step("started", washer_state="starting", washer_program="detecting...", current_power=2150)
+                  and "detecting" in card.locator(".sub").inner_text())
+            step("running", washer_state="running", washer_program="Cotton 60", current_phase="Rinse", time_remaining=72,
+                 total_duration=134, cycle_progress=46, current_power=410)
+            check("WashData's time left, big", card.locator(".big").inner_text().strip() == "1:12 h")
+            check("phase labels from WashData", card.locator(".phases span").count() == 3 and card.locator(".phases span.on").inner_text() == "Rinse")
+            check("paused at the machine", "Paused" in step("paused", washer_state="user_paused"))
+            step("running2", washer_state="running")
+            check("done rings", "Ringing" in step("done", wait=2500, washer_state="finished", time_remaining=0, cycle_progress=100))
+            card.locator("button.stop").click()
+            check("stopped: Undo", "Undo" in step("stopped") or card.locator(".toast .undo").count() == 1)
+            wd(washer_state="idle", washer_program="off", current_phase=None)
+            page.wait_for_timeout(1500)
+            check("off with the last cycle", "Cotton 60" in card.locator(".sub").inner_text())
+            step("off-after", wait=6000)
+            # the panel: the station's settings and overview
+            wd_ids = page.evaluate(f"{hass_js}.callWS({{type: 'home_timer/config/get'}}).then((c) => {{ const a = c.areas.find((x) => x.name === 'Bathroom'); return [a.entry_id, a.stations.find((s) => s.name === 'Washer').id]; }})")
+            page.set_viewport_size({"width": 1366, "height": 1000})
+            go(page, f"/home-timer/station/{wd_ids[0]}/{wd_ids[1]}/settings", 4000)
+            check("the panel lists what it reads", page.locator("home-timer-panel table.wdreads tr").count() == 7)
+            page.screenshot(path=OUT / "panel-washdata.png")
+            go(page, f"/home-timer/station/{wd_ids[0]}/{wd_ids[1]}/overview", 3000)
+            page.screenshot(path=OUT / "panel-washdata-overview.png")
             page.set_viewport_size({"width": 1366, "height": 860})
         if want("device"):
             go(page, f"/config/devices/device/{ref['hob']['device_id']}", 4000)

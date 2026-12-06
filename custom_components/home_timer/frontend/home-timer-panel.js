@@ -12,6 +12,8 @@ const PANEL = "home-timer";
 const WS = "home_timer";
 const DOCS = "https://github.com/financelurker/ha-home-timer/blob/main/docs/panel.md";
 const FOLD = "home_timer.fold"; // what is folded on a phone, remembered per device
+// WashData's entities a station reads (their keys, as in washdata.py)
+const WASHDATA_KEYS = ["washer_state", "washer_program", "time_remaining", "total_duration", "cycle_progress", "current_phase", "current_power"];
 
 function loadFold() {
   try {
@@ -285,11 +287,19 @@ class HomeTimerPanel extends LitElement {
         mode: "manual",
         presets: [],
         power: { ...clone(this._config.specs.power_defaults), sensor: "" },
+        washdata: { device: null, on_done: "ring" },
       };
     }
     const s = area.stations.find((x) => x.id === id);
     if (!s) return null;
-    return { name: s.name, icon: s.icon || "", mode: s.mode, presets: s.presets.map(HomeTimerPanel.presetDraft), power: clone(s.power) };
+    return {
+      name: s.name,
+      icon: s.icon || "",
+      mode: s.mode,
+      presets: s.presets.map(HomeTimerPanel.presetDraft),
+      power: clone(s.power),
+      washdata: clone(s.washdata || { device: null, on_done: "ring" }),
+    };
   }
 
   async _save() {
@@ -330,6 +340,7 @@ class HomeTimerPanel extends LitElement {
               mode: draft.mode,
               presets: HomeTimerPanel.presetsPayload(draft.presets),
               power: draft.power,
+              washdata: draft.washdata,
             },
           });
         }
@@ -715,6 +726,7 @@ class HomeTimerPanel extends LitElement {
 
   _stationSummary(s) {
     const t = this._t;
+    if (s.mode === "washdata") return t("mode.washdata");
     if (s.mode !== "power") return t("station.summary_manual", { count: s.presets.length });
     const kind = t(`kind.${s.power.kind}`);
     const rule = s.power.done?.type || "off";
@@ -733,7 +745,7 @@ class HomeTimerPanel extends LitElement {
   _renderStationCard(area, s) {
     const live = stationLive(this.hass, s, this._now);
     const cls = this._liveClass(live);
-    const icon = live.status === "ringing" ? "mdi:bell-ring" : s.icon || (s.mode === "power" ? "mdi:power-plug-outline" : "mdi:timer-outline");
+    const icon = live.status === "ringing" ? "mdi:bell-ring" : s.icon || HomeTimerPanel.modeIcon(s.mode);
     return html`<button class="card station ${cls}" @click=${() => this._go(`station/${area.entry_id}/${s.id}`)}>
       <div class="st"><span class="ic ${cls}"><ha-icon icon=${icon}></ha-icon></span>
         <span class="txt"><b>${s.name}</b><span>${area.name} · ${this._stationSummary(s)}</span></span><span class="go">›</span></div>
@@ -888,10 +900,16 @@ class HomeTimerPanel extends LitElement {
 
   // ------------------------------------------------------------------ station
 
-  // a station's tabs: by power Overview / Runs / Settings, by hand Overview / Presets / Settings (a new one: settings only)
+  // a station's tabs: by power Overview / Runs / Settings, by hand Overview / Presets / Settings,
+  // by WashData Overview / Settings (a new one: settings only)
   _stationTabs(station) {
     if (!station) return [];
+    if (station.mode === "washdata") return ["overview", "settings"];
     return station.mode === "power" ? ["overview", "runs", "settings"] : ["overview", "presets", "settings"];
+  }
+
+  static modeIcon(mode) {
+    return { power: "mdi:power-plug-outline", washdata: "mdi:washing-machine" }[mode] || "mdi:timer-outline";
   }
 
   _stationTab(station, r = this._route) {
@@ -913,7 +931,7 @@ class HomeTimerPanel extends LitElement {
     const b = this._base[key];
     if (!d || !b || same(d, b)) return new Set();
     const tabs = new Set();
-    for (const k of ["name", "icon", "mode"]) if (!same(d[k], b[k])) tabs.add("settings");
+    for (const k of ["name", "icon", "mode", "washdata"]) if (!same(d[k], b[k])) tabs.add("settings");
     if (!same(d.presets, b.presets)) tabs.add(HomeTimerPanel.fieldTab("presets", station, d));
     for (const k of new Set([...Object.keys(d.power || {}), ...Object.keys(b.power || {})])) {
       if (!same(d.power?.[k], b.power?.[k])) tabs.add(HomeTimerPanel.fieldTab(`power.${k}`, station, d));
@@ -929,7 +947,10 @@ class HomeTimerPanel extends LitElement {
     const station = area.stations.find((s) => s.id === stationId);
     const set = (fn) => this._change(key, fn);
     const tab = this._stationTab(station);
-    if (station && tab === "overview") return station.mode === "power" ? this._renderPowerOverview(area, station, key, d) : this._renderManualOverview(area, station);
+    if (station && tab === "overview") {
+      if (station.mode === "washdata") return this._renderWashDataOverview(area, station);
+      return station.mode === "power" ? this._renderPowerOverview(area, station, key, d) : this._renderManualOverview(area, station);
+    }
     if (station && tab === "runs") return this._renderRunsTab(area, station, key, d, set);
     if (station && tab === "presets") return html`<div class="column wide">${this._presetsCard(key, d, set)}</div>`;
     return this._renderSettings(area, station, key, d, set);
@@ -945,12 +966,12 @@ class HomeTimerPanel extends LitElement {
   // name, icon, how it starts; by power what the timer does, on and off, the sensor; delete
   _renderSettings(area, station, key, d, set) {
     const t = this._t;
-    const icon = d.icon || (d.mode === "power" ? "mdi:power-plug-outline" : "mdi:timer-outline");
+    const icon = d.icon || HomeTimerPanel.modeIcon(d.mode);
     const power = d.mode === "power";
     const savedPower = station?.mode === "power"; // it has runs, and its done rule is on the Runs tab
     const presetErrors = Object.keys(this._errors[key] || {}).some((k) => k.startsWith("presets."));
     // presets here: a new station by hand, one turned to "by hand", or a power station that starts a preset
-    const showPresets = (!power && station?.mode !== "manual") || (power && (d.power.kind === "start_preset" || presetErrors));
+    const showPresets = (d.mode === "manual" && station?.mode !== "manual") || (power && (d.power.kind === "start_preset" || presetErrors));
     const data = savedPower ? this._runs[this._runsKey(area.entry_id, station.id)] : null;
     if (savedPower && !data) this._loadRunsSoon(area.entry_id, station.id);
     // the preview only where Settings shows it: the summary of "start a preset" / "warn"
@@ -963,7 +984,7 @@ class HomeTimerPanel extends LitElement {
         ${this._selector(key, "icon", t("station.icon"), { icon: { placeholder: icon } }, d.icon, (v) => set((x) => (x.icon = v || "")))}
         <div class="starts"><span class="fl">${t("station.starts")}</span>
           <div class="seg" role="radiogroup" aria-label=${t("station.starts")}>
-            ${["manual", "power"].map((m) => html`<button role="radio" aria-checked=${d.mode === m} class=${d.mode === m ? "on" : ""} @click=${() => set((x) => (x.mode = m))}>${d.mode === m ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}${t(`mode.${m}`)}</button>`)}
+            ${["manual", "power", "washdata"].map((m) => html`<button role="radio" aria-checked=${d.mode === m} class=${d.mode === m ? "on" : ""} @click=${() => set((x) => (x.mode = m))}>${d.mode === m ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}${t(`mode.${m}`)}</button>`)}
           </div>
         </div>
         <div class="identhelp">${this._help(t(`mode.${d.mode}_hint`))}</div>
@@ -976,12 +997,81 @@ class HomeTimerPanel extends LitElement {
             ${this._renderOnOff(key, d, set, false, savedPower ? station : null)}
             ${data && !data.error ? this._renderSensor(data, station) : nothing}`
         : nothing}
+      ${d.mode === "washdata" ? this._renderWashDataSettings(key, d, set) : nothing}
       ${showPresets ? this._presetsCard(key, d, set) : nothing}
       ${station
         ? html`<div class="card dz"><div class="cb row"><span class="lbl"><b>${t("station.delete")}</b><span>${t("station.delete_hint")}</span></span>
             <button class="btn danger" @click=${() => (this._dialog = { type: "delete_station", area, station })}>${t("delete")}</button></div></div>`
         : nothing}
     </div></div>`;
+  }
+
+  // WashData's entities of a device, by key: from the frontend's entity registry (WashData's
+  // translation keys are its keys; the integration itself goes by unique id)
+  _washdataEntities(device) {
+    const found = {};
+    if (!device) return found;
+    for (const e of Object.values(this.hass.entities || {})) {
+      if (e.platform === "ha_washdata" && e.device_id === device && WASHDATA_KEYS.includes(e.translation_key)) found[e.translation_key] = e.entity_id;
+    }
+    return found;
+  }
+
+  // by WashData: which device, what happens when the cycle is done, what is read
+  _renderWashDataSettings(key, d, set) {
+    const t = this._t;
+    const installed = this.hass.config?.components?.includes("ha_washdata");
+    const found = this._washdataEntities(d.washdata.device);
+    return html`<div class="card"><div class="ch">${t("washdata.title")}</div><div class="cb">
+      ${installed
+        ? nothing
+        : html`<div class="emptycard"><b>${t("washdata.not_installed")}</b><span>${t("washdata.not_installed_hint")}</span>
+            <a href="https://github.com/3dg1luk43/ha_washdata" target="_blank" rel="noreferrer">WashData ↗</a></div>`}
+      ${this._selector(key, "washdata.device", t("washdata.device"), { device: { integration: "ha_washdata" } }, d.washdata.device,
+        (v) => set((x) => (x.washdata.device = v || null)), t("washdata.device_hint"), true)}
+      <div class="starts"><span class="fl">${t("washdata.on_done")}</span>
+        <div class="seg" role="radiogroup" aria-label=${t("washdata.on_done")}>
+          ${["ring", "show"].map((m) => html`<button role="radio" aria-checked=${d.washdata.on_done === m} class=${d.washdata.on_done === m ? "on" : ""}
+            @click=${() => set((x) => (x.washdata.on_done = m))}>${d.washdata.on_done === m ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}${t(`washdata.${m}`)}</button>`)}
+        </div>
+      </div>
+      <div class="identhelp">${this._help(t(`washdata.${d.washdata.on_done}_hint`))}</div>
+      ${d.washdata.device
+        ? html`<div class="fl wdlabel">${t("washdata.reads")}</div>
+            <table class="wdreads">${WASHDATA_KEYS.map((k) => html`<tr>
+              <td>${t(`washdata.key.${k}`)}</td>
+              <td class="mono">${found[k] || "–"}</td>
+              <td>${found[k] ? html`<ha-icon class="ok" icon="mdi:check"></ha-icon>` : html`<ha-icon class="miss" icon="mdi:minus"></ha-icon>`}</td></tr>`)}
+            </table>
+            ${found.washer_state ? nothing : html`<div class="err" role="alert">${t("error.unknown_washdata_device")}</div>`}`
+        : nothing}
+    </div></div>`;
+  }
+
+  // by WashData right now: the timer, and what WashData says
+  _renderWashDataOverview(area, station) {
+    const t = this._t;
+    const state = station.entities.timer ? this.hass.states[station.entities.timer] : null;
+    const a = state?.attributes || {};
+    const live = stationLive(this.hass, station, this._now);
+    const call = (service, data = {}) =>
+      this.hass.callService("home_timer", service, data, { entity_id: station.entities.timer }).catch((err) => (this._notice = { kind: "error", text: err?.message || String(err) }));
+    const rows = [
+      [t("washdata.key.washer_state"), a.washdata_state ? t(`washdata.state.${a.washdata_state}`) : t("washdata.unavailable")],
+      [t("washdata.key.washer_program"), a.program || "–"],
+      [t("washdata.key.current_phase"), a.phase || "–"],
+      [t("washdata.key.time_remaining"), a.remaining_minutes != null ? formatDuration(a.remaining_minutes * 60) : "–"],
+      [t("washdata.key.cycle_progress"), a.progress != null ? `${Math.round(a.progress)} %` : "–"],
+      [t("washdata.last"), a.last_run ? `${a.last_program ? `${a.last_program} · ` : ""}${formatDuration(a.last_run)}` : "–"],
+    ];
+    return html`<div class="column wide">
+      ${this._renderNow(area, station, !station.entities.timer ? nothing : html`
+        ${live.status === "ringing" ? html`<button class="btn filled" @click=${() => call("acknowledge")}>${t("hint.acknowledge")}</button>` : nothing}
+        ${live.status === "active" ? html`<button class="btn" @click=${() => call("cancel")}>${t("washdata.dont_ring")}</button>` : nothing}`)}
+      <div class="card"><div class="ch">${t("washdata.title")}</div><div class="cb">
+        <table class="wdreads">${rows.map(([k, v]) => html`<tr><td>${k}</td><td>${v}</td></tr>`)}</table>
+      </div></div>
+    </div>`;
   }
 
   // a station by hand right now: its timer, and starting a preset
@@ -2481,6 +2571,13 @@ class HomeTimerPanel extends LitElement {
     .live.ring { color: var(--ht-err); }
     .live.quiet { color: var(--ht-s); }
     .watts { font-size: 18px; font-weight: 500; color: color-mix(in srgb, var(--ht-run) 80%, var(--primary-text-color, #000)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .wdlabel { margin-top: 14px; }
+    .wdreads { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 4px; }
+    .wdreads td { padding: 5px 4px; border-top: 1px solid var(--divider-color); }
+    .wdreads td.mono { font-family: var(--code-font-family, monospace); font-size: 12px; color: var(--ht-s); word-break: break-all; }
+    .wdreads ha-icon { --mdc-icon-size: 18px; }
+    .wdreads ha-icon.ok { color: var(--success-color, #43a047); }
+    .wdreads ha-icon.miss { color: var(--ht-s); }
     .emptycard { border: 2px dashed var(--ht-d); border-radius: 14px; padding: 26px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: var(--ht-s); }
     .emptycard b { color: var(--primary-text-color); font-size: 16px; font-weight: 500; }
     .emptycard .btn { margin-top: 8px; }

@@ -57,6 +57,11 @@ DASHBOARD = {
             {"type": "grid", "cards": [{"type": "custom:home-timer-station-card", "entity": "sensor.kitchen_moka_pot"}]},
             {"type": "grid", "cards": [{"type": "custom:home-timer-area-card", "entity": "sensor.kitchen_home_timer_timers"}]},
         ],
+    }, {
+        "title": "Laundry", "path": "laundry", "type": "sections", "max_columns": 4,
+        "sections": [
+            {"type": "grid", "cards": [{"type": "custom:home-timer-station-card", "entity": "sensor.bathroom_washer"}]},
+        ],
     }],
 }
 

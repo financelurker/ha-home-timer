@@ -40,6 +40,11 @@ const overtime = (seconds) => {
   if (s < 3600) return `+${hms(s)}`;
   return `+${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
 };
+// a cycle's length: "45 min", "1:12 h"
+const longDuration = (seconds) => {
+  const m = Math.max(0, Math.round(seconds / 60));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} h`;
+};
 const asDuration = (seconds) => hms(Math.max(1, Math.round(seconds))).padStart(7, "0:"); // "H:MM:SS" for the actions
 
 // the card's entity: given directly, or the device's (Overview Plus device rules pass `device: $device`)
@@ -584,6 +589,25 @@ class HomeTimerCardBase extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .phases {
+      position: relative;
+      height: 16px;
+      margin-top: 4px;
+    }
+    .phases span {
+      position: absolute;
+      top: 0;
+      font-size: 11px;
+      color: var(--secondary-text-color);
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .phases span.on {
+      color: var(--primary-text-color);
+      font-weight: 500;
+    }
     .sep {
       border-top: 1px solid var(--divider-color);
     }
@@ -653,6 +677,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
     const icon = this._config.icon || a.icon || (a.by_power ? "mdi:flash" : "mdi:stove");
     const offline = !this.connected || st.state === "unavailable";
     const status = offline ? "offline" : st.state;
+    if (a.by_washdata) return this.renderWashData(entityId, st, name, this._config.icon || a.icon || "mdi:washing-machine", status);
     const powerDone = a.by_power === "until_off";
     if (powerDone) return this.renderPower(entityId, st, name, icon, status);
 
@@ -810,6 +835,90 @@ class HomeTimerStationCard extends HomeTimerCardBase {
         <div class="note">${this.t("rings_when_done")}</div>`;
     }
     return html`<ha-card class=${cls}><div class="cd">${body}${this.toastView()}</div></ha-card>`;
+  }
+
+  // a station following WashData: WashData's time left, program, phase and progress
+  renderWashData(entityId, st, name, icon, status) {
+    const a = st.attributes;
+    const wd = a.washdata_state;
+    const power = a.power != null ? `${Math.round(a.power)} W` : "";
+    const lastLine = a.last_run
+      ? this.t("wd_last", { program: a.last_program || this.t("wd_cycle"), time: longDuration(a.last_run), when: this.when(a.last_at) })
+      : this.t("no_runs");
+    let body;
+    let cls = "";
+    if (status === "offline" || (wd == null && a.running)) {
+      cls = "offline";
+      body = html`${this.header(icon, name, this.t("wd_unavailable"))}
+        <div>
+          <div class="big dim">${a.remaining_minutes != null ? longDuration(a.remaining_minutes * 60) : "–"}</div>
+          <div class="sub">${[this.t("last_known"), a.program, a.phase].filter(Boolean).join(" · ")}</div>
+        </div>`;
+    } else if (status === "ringing") {
+      cls = "ring";
+      body = html`${this.header(icon, name, this.t("ringing"), "ring")}
+        <div>
+          <div class="big"><ha-icon icon="mdi:bell-ring"></ha-icon>${overtime(secondsSince(a.finished_at))}</div>
+          <div class="sub">${this.t("done", { name: a.last_program || a.program || name })} · ${this.clock(a.finished_at)}</div>
+        </div>
+        ${this.ringingBar({ onStop: () => this.acknowledge(entityId, a, a.last_program || a.program || name) })}`;
+    } else if (a.running) {
+      const paused = wd === "paused" || wd === "user_paused";
+      const ours = status === "active";
+      const elapsed = secondsSince(a.started_at) ?? 0;
+      let big;
+      if (a.remaining_minutes != null) big = longDuration(a.remaining_minutes * 60);
+      else if (!a.program && a.usual_duration && elapsed > 600) big = `~${longDuration(Math.max(60, a.usual_duration - elapsed))}`;
+      else big = hms(elapsed);
+      const program = a.program || (a.remaining_minutes == null && elapsed <= 600 ? this.t("wd_detecting") : this.t("wd_unknown_program"));
+      const sub = paused
+        ? [a.program, this.t("wd_paused_at_machine")]
+        : [program, a.phase, !a.program && a.usual_duration && elapsed > 600 ? this.t("usually") : null, power];
+      cls = ours && !paused ? "run" : "";
+      body = html`${this.header(icon, name, paused ? this.t("paused") : this.t("running"), paused ? "" : "run")}
+        <div>
+          <div class="big ${paused || !ours ? "dim" : ""}">${ours ? big : "–"}</div>
+          <div class="sub">${ours ? sub.filter(Boolean).join(" · ") : [this.t("wont_ring_this_time"), power].filter(Boolean).join(" · ")}</div>
+        </div>
+        ${ours ? this.washdataBar(a, paused) : nothing}
+        ${ours
+          ? html`<div class="row one">${this.btn(this.t("dont_ring"), "mdi:bell-off-outline", () =>
+              this.call("cancel", entityId, { timer_id: a.timer_id }).then((ok) => ok && this.toast(this.t("wont_ring"), () => this.restore(entityId, a.timer_id))),
+            )}</div>`
+          : nothing}`;
+    } else {
+      body = html`${this.header(icon, name, this.t("off"))}
+        <div>
+          <div class="big dim">–</div>
+          <div class="sub">${lastLine}</div>
+        </div>
+        <div class="note">${a.on_done === "show" ? this.t("wd_shows_end") : this.t("wd_rings_when_done")}</div>`;
+    }
+    return html`<ha-card class=${cls}><div class="cd">${body}${this.toastView()}</div></ha-card>`;
+  }
+
+  // WashData's progress, with the program's phases under it when WashData has them
+  washdataBar(a, paused) {
+    const progress = a.progress != null ? Math.min(100, Math.max(0, a.progress)) : null;
+    const phases = a.phases; // drawn in WashData's phase editor, from its program sensor
+    let labels = nothing;
+    if (phases?.length) {
+      const span = Math.max(...phases.map((p) => p.end), a.total_minutes || 0);
+      labels = html`<div class="phases">${phases.map(
+        (p) => html`<span class=${p.name === a.phase ? "on" : ""} style="left:${(100 * p.start) / span}%;width:${(100 * (p.end - p.start)) / span}%">${p.name}</span>`,
+      )}</div>`;
+    }
+    return html`<div>
+      <div class="bar ${paused ? "dim" : ""}"><i style="width:${progress ?? 0}%"></i></div>
+      ${labels}
+    </div>`;
+  }
+
+  when(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const today = new Date().toDateString() === d.toDateString();
+    return today ? this.clock(iso) : d.toLocaleDateString(this.hass?.locale?.language || undefined, { day: "numeric", month: "short" });
   }
 
   deviceEntity(entityId, domain, key) {

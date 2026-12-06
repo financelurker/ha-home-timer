@@ -4,7 +4,7 @@
 
 A station can be started **by power** instead of by hand: a power sensor (e.g. of a smart plug) tells when the appliance runs, and the station's timer follows it. Good for small kitchen appliances – kettle, moka pot, rice cooker, toaster – and as a safety net for an iron or a heater.
 
-> For washing machines, dryers and dishwashers with programs, a specialised integration that recognises programs (e.g. WashData) fits better.
+> For washing machines, dryers and dishwashers with programs, WashData recognises the programs – a station can [follow WashData](washdata.md) instead.
 
 ## Setting it up
 
