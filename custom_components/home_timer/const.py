@@ -40,12 +40,15 @@ EVENT_REMINDER: Final = f"{DOMAIN}_reminder"
 EVENT_CANCELLED: Final = f"{DOMAIN}_cancelled"
 EVENT_ACKNOWLEDGED: Final = f"{DOMAIN}_acknowledged"
 EVENT_ASSIGNED: Final = f"{DOMAIN}_assigned"
+EVENT_RESTORED: Final = f"{DOMAIN}_restored"
 
 # why a timer was cancelled / who acknowledged it
 REASON_MANUAL: Final = "manual"
 REASON_REPLACED: Final = "replaced"
 REASON_STATION_REMOVED: Final = "station_removed"
 REASON_POWER_OFF: Final = "power_off"
+REASON_RESTORED: Final = "restored"  # the timer it had replaced came back (restore)
+RESTORE_SECONDS: Final = 60  # how long a stopped, replaced or acknowledged timer can be restored
 BY_ACTION: Final = "action"
 BY_BUTTON: Final = "button"
 BY_SWITCH: Final = "switch"
@@ -62,6 +65,7 @@ SERVICE_SUBTRACT_TIME: Final = "subtract_time"
 SERVICE_CANCEL: Final = "cancel"
 SERVICE_ACKNOWLEDGE: Final = "acknowledge"
 SERVICE_ASSIGN: Final = "assign"
+SERVICE_RESTORE: Final = "restore"
 
 ATTR_TIMER_ID: Final = "timer_id"
 ATTR_NAME: Final = "name"

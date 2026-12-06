@@ -15,6 +15,7 @@ from . import HomeTimerConfigEntry
 from .const import STATUS_ACTIVE, STATUS_PAUSED, STATUS_RINGING
 from .engine import QUICK_CUSTOM
 from .entity import AreaEntity, StationEntity, remove_orphans
+from .learn import MIN_MARKED
 
 STATE_IDLE = "idle"
 
@@ -125,6 +126,14 @@ class StationTimerSensor(StationEntity, SensorEntity):
         }
         if power.kind == "until_off":
             attrs["done_rule"] = power.done.describe()
+            # learning: fewer marked runs (not left out) than the panel needs for suggestions;
+            # marked_now: "Done now" was pressed in the run going on
+            marked = sum(
+                1 for r in self.engine.runs.list(self.station.id) if (r.get("marks") or {}).get("done") is not None and not r.get("skip")
+            )
+            attrs["marked_runs"] = marked
+            attrs["learning"] = marked < MIN_MARKED
+            attrs["marked_now"] = bool(watcher and watcher.running and watcher.mark is not None)
             if len(power.done.steps) > 1:
                 attrs["steps_met"] = watcher.step if watcher and watcher.running else 0
         return attrs

@@ -330,6 +330,8 @@ def main() -> None:
             page.screenshot(path=OUT / "cards.png")
             hob = page.locator("home-timer-station-card").nth(0)
             area = page.locator("home-timer-area-card")
+            hass_js = "document.querySelector('home-assistant').hass"
+            rice_id = page.evaluate(f"{hass_js}.states['sensor.kitchen_hob_1'].attributes.timer_id")
             # stop with Undo
             hob.locator("button[aria-label='Stop']").click()
             page.wait_for_timeout(1500)
@@ -337,7 +339,8 @@ def main() -> None:
             page.screenshot(path=OUT / "cards-stopped.png")
             hob.locator(".toast .undo").click()
             page.wait_for_timeout(1500)
-            check("Undo brings the timer back", hob.locator(".big").first.inner_text().count(":") == 1)
+            check("Undo brings the same timer back", page.evaluate(f"{hass_js}.states['sensor.kitchen_hob_1'].attributes.timer_id") == rice_id)
+            check("Undo keeps its switch on", page.evaluate(f"{hass_js}.states['switch.kitchen_hob_1_rice'].state") == "on")
             # Custom on the area: +5, +1, +1 = 7 min
             area.locator("button.ghost").click()
             for label in ("+5 min", "+1 min", "+1 min"):
@@ -369,6 +372,16 @@ def main() -> None:
             hob2.locator("button[aria-label='Stop']").click()
             page.wait_for_timeout(1500)
             check("the hob is ready again", "Ready" in hob2.locator(".st").inner_text())
+            # a ringing timer stopped by mistake rings again with Undo
+            page.evaluate(f"{hass_js}.callService('home_timer', 'start', {{name: 'Eggs', duration: '0:00:02'}}, {{entity_id: 'sensor.kitchen_hob_2'}})")
+            page.wait_for_timeout(5000)
+            hob2.locator("button.stop").click()
+            page.wait_for_timeout(1500)
+            hob2.locator(".toast .undo").click()
+            page.wait_for_timeout(1500)
+            check("Undo after Stop rings again", "Ringing" in hob2.locator(".st").inner_text())
+            hob2.locator("button.stop").click()
+            page.wait_for_timeout(1000)
             page.screenshot(path=OUT / "cards-ready.png")
             page.set_viewport_size({"width": 390, "height": 1600})
             go(page, "/dashboard-timers/cards", 4000)

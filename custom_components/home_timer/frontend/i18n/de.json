@@ -467,5 +467,11 @@
   "card.wont_ring_this_time": "klingelt diesmal nicht",
   "card.its_done": "Jetzt fertig",
   "card.custom_closed": "Eigener Timer geschlossen · {name} gestartet",
-  "card.not_found": "Entität nicht gefunden: {entity}"
+  "card.not_found": "Entität nicht gefunden: {entity}",
+  "card.marked": "Markiert",
+  "card.learning": "Lernt · {count} von {total} Läufen markiert",
+  "card.editor_entity": "Station",
+  "card.editor_area": "Bereich (sein Timer-Sensor)",
+  "card.editor_name": "Name",
+  "card.editor_sound": "Piepen, solange es klingelt (auf diesem Bildschirm)"
 }

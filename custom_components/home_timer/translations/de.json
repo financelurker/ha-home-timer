@@ -307,6 +307,16 @@
           "description": "Der zuzuordnende Timer, z. B. einer, der ohne Station gestartet wurde."
         }
       }
+    },
+    "restore": {
+      "name": "Wiederherstellen",
+      "description": "Holt einen Timer zurück, der in der letzten Minute gestoppt, ersetzt oder quittiert wurde, so wie er war (Rückgängig). Ein laufender läuft mit der Restzeit weiter; der Timer, der ihn ersetzt hat, wird gestoppt.",
+      "fields": {
+        "timer_id": {
+          "name": "Timer-ID",
+          "description": "Die ID des Timers, der gestoppt, ersetzt oder quittiert wurde."
+        }
+      }
     }
   },
   "exceptions": {
@@ -381,6 +391,9 @@
     },
     "not_running": {
       "message": "Das Gerät läuft nicht – es gibt nichts als fertig zu markieren."
+    },
+    "not_restorable": {
+      "message": "Der Timer {timer_id} kann nicht wiederhergestellt werden: Er wurde nicht in der letzten Minute gestoppt, ersetzt oder quittiert."
     }
   },
   "device_automation": {
@@ -389,7 +402,8 @@
       "finished": "Timer abgelaufen",
       "reminder": "Timer erinnert (klingelt noch)",
       "acknowledged": "Timer bestätigt",
-      "assigned": "Timer der Station zugeordnet"
+      "assigned": "Timer der Station zugeordnet",
+      "restored": "Timer wiederhergestellt"
     }
   }
 }

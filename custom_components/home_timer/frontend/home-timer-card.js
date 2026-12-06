@@ -6,7 +6,8 @@
 // Both read the entities' attributes and act through Home Timer's actions; nothing of their
 // own is stored. One grid of equal buttons, two per row: start (presets / quick timers,
 // Custom), control (Pause/Resume, Stop, +1 min, +5 min) and ringing (Stop, +1 min = ring again
-// later). Undo is offered for a few seconds on the screen that replaced or stopped a timer.
+// later). Undo (the restore action) is offered for a few seconds on the screen that stopped,
+// replaced or acknowledged a timer.
 
 import { LitElement, html, css, nothing } from "./vendor/lit.js";
 import { formatDuration, parseDuration, translator } from "./helpers.js";
@@ -16,6 +17,11 @@ const SHOWN_PRESETS = 5; // more presets fold behind "More"
 const COMPOSE_TIMEOUT = 30; // seconds without a tap until "Custom" closes by itself
 const UNDO_SECONDS = 6;
 const NARROW = 200; // px: Pause and Stop show only their icon
+
+// the card editors' labels: static, so the texts are loaded once, in Home Assistant's language
+let editorT = null;
+translator(document.querySelector("home-assistant")?.hass?.language || navigator.language).then((t) => (editorT = t));
+const editorLabel = (schema) => (editorT ? editorT(`card.editor_${schema.name}`) : schema.name);
 
 // ------------------------------------------------------------------ helpers
 
@@ -145,6 +151,11 @@ class HomeTimerCardBase extends LitElement {
   clock(iso) {
     if (!iso) return "";
     return new Date(iso).toLocaleTimeString(this.hass?.locale?.language || undefined, { hour: "2-digit", minute: "2-digit" });
+  }
+
+  // Undo: a timer stopped, replaced or acknowledged in the last minute comes back as it was
+  restore(entityId, timerId) {
+    return this.call("restore", entityId, { timer_id: timerId });
   }
 
   call(service, entityId, data = {}) {
@@ -577,10 +588,10 @@ class HomeTimerStationCard extends HomeTimerCardBase {
     return {
       schema: [
         { name: "entity", required: true, selector: { entity: { filter: { integration: DOMAIN, domain: "sensor" } } } },
+        { name: "name", selector: { text: {} } },
         { name: "sound", selector: { boolean: {} } },
-        { name: "mark_done", selector: { boolean: {} } },
       ],
-      computeLabel: (s) => ({ entity: "Station", sound: "Beep while ringing (this screen)", mark_done: "Show “It's done” (learning)" })[s.name],
+      computeLabel: editorLabel,
     };
   }
 
@@ -626,7 +637,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
           <div class="sub">${this.t("done", { name: a.timer_name })} · ${this.clock(a.finished_at)}</div>
         </div>
         ${this.ringingBar({
-          onStop: () => this.call("acknowledge", entityId, { timer_id: a.timer_id }),
+          onStop: () => this.acknowledge(entityId, a),
           onSnooze: () => {
             this._snoozedId = a.timer_id;
             this.call("add_time", entityId, { timer_id: a.timer_id, duration: asDuration(60) });
@@ -656,7 +667,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
                 paused,
                 onPause: () => this.call("pause", entityId, { timer_id: a.timer_id }),
                 onResume: () => this.call("resume", entityId, { timer_id: a.timer_id }),
-                onStop: () => this.stop(entityId, a, left),
+                onStop: () => this.stop(entityId, a),
                 onAdd: (s) => this.call("add_time", entityId, { timer_id: a.timer_id, duration: asDuration(s) }),
               })}`}`;
     } else {
@@ -690,26 +701,21 @@ class HomeTimerStationCard extends HomeTimerCardBase {
   }
 
   startCustom(entityId, a, seconds) {
-    const previous = this.runningInfo(a);
+    const previous = a.timer_id ? { id: a.timer_id, name: a.timer_name } : null;
     this.call("start", entityId, { name: this.t("custom_timer"), duration: asDuration(seconds) }).then(() => {
-      if (previous) this.toast(this.t("replaced", { name: previous.name }), () => this.restore(entityId, previous));
+      if (previous) this.toast(this.t("replaced", { name: previous.name }), () => this.restore(entityId, previous.id));
     });
   }
 
-  runningInfo(a) {
-    if (!a.timer_id || this.hass.states[resolveEntity(this.hass, this._config, "station")]?.state === "ringing") return null;
-    const left = a.ends_at ? secondsUntil(a.ends_at) : a.remaining;
-    return left > 0 ? { name: a.timer_name, seconds: left } : null;
-  }
-
-  restore(entityId, info) {
-    this.call("start", entityId, { name: info.name, duration: asDuration(info.seconds) });
-  }
-
-  stop(entityId, a, left) {
-    const info = { name: a.timer_name, seconds: left };
+  stop(entityId, a) {
     this.call("cancel", entityId, { timer_id: a.timer_id }).then(() =>
-      this.toast(this.t("stopped", { name: info.name }), info.seconds > 0 ? () => this.restore(entityId, info) : undefined),
+      this.toast(this.t("stopped", { name: a.timer_name }), () => this.restore(entityId, a.timer_id)),
+    );
+  }
+
+  acknowledge(entityId, a, name) {
+    this.call("acknowledge", entityId, { timer_id: a.timer_id }).then(() =>
+      this.toast(this.t("stopped", { name: name || a.timer_name }), () => this.restore(entityId, a.timer_id)),
     );
   }
 
@@ -730,25 +736,31 @@ class HomeTimerStationCard extends HomeTimerCardBase {
           <div class="big"><ha-icon icon="mdi:bell-ring"></ha-icon>${overtime(secondsSince(a.finished_at))}</div>
           <div class="sub">${this.t("done", { name: a.timer_name || name })} · ${this.clock(a.finished_at)}</div>
         </div>
-        ${this.ringingBar({ onStop: () => this.call("acknowledge", entityId, { timer_id: a.timer_id }) })}`;
+        ${this.ringingBar({ onStop: () => this.acknowledge(entityId, a, a.timer_name || name) })}`;
     } else if (status === "active") {
       cls = "run";
       const elapsed = secondsSince(a.started_at) ?? 0;
       const left = a.usual_duration ? a.usual_duration - elapsed : null;
       const estimate = left == null ? hms(elapsed) : left > 60 ? `~${Math.ceil(left / 60)} min` : left > 0 ? "~1 min" : this.t("any_moment");
       const sub = left == null ? [this.t("running_lc"), power] : [this.t("usually"), this.t("running_for", { time: hms(elapsed) }), power];
-      const doneButton = this._config.mark_done ? this.deviceEntity(entityId, "button", "done_now") : undefined;
+      // while it learns (fewer marked runs than suggestions need): mark the real end
+      const doneButton = a.learning ? this.deviceEntity(entityId, "button", "done_now") : undefined;
       body = html`${this.header(icon, name, this.t("running"), "run")}
         <div>
           <div class="big">${estimate}</div>
           <div class="sub">${sub.filter(Boolean).join(" · ")}</div>
         </div>
         <div class="row ${doneButton ? "" : "one"}">
-          ${doneButton ? this.btn(this.t("its_done"), "mdi:flag-outline", () => this.hass.callService("button", "press", {}, { entity_id: doneButton })) : nothing}
+          ${doneButton
+            ? a.marked_now
+              ? this.btn(this.t("marked"), "mdi:flag-checkered", () => this.hass.callService("button", "press", {}, { entity_id: doneButton }), "on")
+              : this.btn(this.t("its_done"), "mdi:flag-outline", () => this.hass.callService("button", "press", {}, { entity_id: doneButton }))
+            : nothing}
           ${this.btn(this.t("dont_ring"), "mdi:bell-off-outline", () =>
-            this.call("cancel", entityId, { timer_id: a.timer_id }).then(() => this.toast(this.t("wont_ring"))),
+            this.call("cancel", entityId, { timer_id: a.timer_id }).then(() => this.toast(this.t("wont_ring"), () => this.restore(entityId, a.timer_id))),
           )}
-        </div>`;
+        </div>
+        ${doneButton ? html`<div class="note">${this.t("learning", { count: a.marked_runs ?? 0, total: 3 })}</div>` : nothing}`;
     } else if (a.running) {
       body = html`${this.header(icon, name, this.t("running"))}
         <div>
@@ -792,7 +804,7 @@ class HomeTimerAreaCard extends HomeTimerCardBase {
         { name: "name", selector: { text: {} } },
         { name: "sound", selector: { boolean: {} } },
       ],
-      computeLabel: (s) => ({ entity: "Area (its Timers sensor)", name: "Name", sound: "Beep while ringing (this screen)" })[s.name],
+      computeLabel: (s) => editorLabel(s.name === "entity" ? { name: "area" } : s),
     };
   }
 
@@ -880,21 +892,17 @@ class HomeTimerAreaCard extends HomeTimerCardBase {
   rowControls(entityId, tm) {
     if (tm.status === "ringing") {
       return this.ringingBar({
-        onStop: () => this.call("acknowledge", entityId, { timer_id: tm.id }),
+        onStop: () =>
+          this.call("acknowledge", entityId, { timer_id: tm.id }).then(() => this.toast(this.t("stopped", { name: tm.name }), () => this.restore(entityId, tm.id))),
         onSnooze: () => this.call("add_time", entityId, { timer_id: tm.id, duration: asDuration(60) }),
       });
     }
-    const left = tm.status === "active" ? secondsUntil(tm.ends_at) : tm.remaining;
     return this.controls({
       paused: tm.status === "paused",
       onPause: () => this.call("pause", entityId, { timer_id: tm.id }),
       onResume: () => this.call("resume", entityId, { timer_id: tm.id }),
-      onStop: () => {
-        const info = { name: tm.name, seconds: left };
-        this.call("cancel", entityId, { timer_id: tm.id }).then(() =>
-          this.toast(this.t("stopped", { name: tm.name }), info.seconds > 0 ? () => this.call("start", entityId, { name: info.name, duration: asDuration(info.seconds) }) : undefined),
-        );
-      },
+      onStop: () =>
+        this.call("cancel", entityId, { timer_id: tm.id }).then(() => this.toast(this.t("stopped", { name: tm.name }), () => this.restore(entityId, tm.id))),
       onAdd: (s) => this.call("add_time", entityId, { timer_id: tm.id, duration: asDuration(s) }),
     });
   }

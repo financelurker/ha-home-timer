@@ -467,5 +467,11 @@
   "card.wont_ring_this_time": "won't ring this time",
   "card.its_done": "It's done",
   "card.custom_closed": "Custom closed · {name} started",
-  "card.not_found": "Entity not found: {entity}"
+  "card.not_found": "Entity not found: {entity}",
+  "card.marked": "Marked",
+  "card.learning": "Learning · {count} of {total} runs marked",
+  "card.editor_entity": "Station",
+  "card.editor_area": "Area (its Timers sensor)",
+  "card.editor_name": "Name",
+  "card.editor_sound": "Beep while ringing (on this screen)"
 }

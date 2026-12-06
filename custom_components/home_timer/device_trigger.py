@@ -14,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, EVENT_ACKNOWLEDGED, EVENT_ASSIGNED, EVENT_FINISHED, EVENT_REMINDER, EVENT_STARTED
+from .const import DOMAIN, EVENT_ACKNOWLEDGED, EVENT_ASSIGNED, EVENT_FINISHED, EVENT_REMINDER, EVENT_RESTORED, EVENT_STARTED
 
 TRIGGER_EVENTS = {
     "started": EVENT_STARTED,
@@ -22,6 +22,7 @@ TRIGGER_EVENTS = {
     "finished": EVENT_FINISHED,
     "reminder": EVENT_REMINDER,
     "acknowledged": EVENT_ACKNOWLEDGED,
+    "restored": EVENT_RESTORED,
 }
 
 TRIGGER_SCHEMA = DEVICE_TRIGGER_BASE_SCHEMA.extend({vol.Required(CONF_TYPE): vol.In(TRIGGER_EVENTS)})
