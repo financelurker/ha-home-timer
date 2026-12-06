@@ -19,14 +19,14 @@ One card shows what the station does and offers what fits right now – one grid
 
 | State | Shows | Buttons |
 |---|---|---|
-| Ready | – | the station's presets, then **Custom**; with more than six presets the first five and *More* |
+| Ready | – | the station's presets, two per row (with more than six: the first five and *More*); below them **Custom timer**, full width |
 | Running | the time left, big; the timer's name and when it ends; a progress bar | *Pause*, *Stop*, *+1 min*, *+5 min* |
 | Paused | the time left, dimmed | *Resume*, *Stop*, *+1 min*, *+5 min* |
 | Ringing | the whole card red, the overtime (from an hour on "+1 h 05") | *Stop*, *+1 min · ring again later* (then the card says *Snoozed*) |
 
-**Custom** opens a time in the card: start at 0:00, add with *+1*, *+5*, *+10 min*, take away with *−1 min*, or tap the time and type the minutes (*25*, *90*), then *Start*. *Cancel* closes it, and so does doing nothing for 30 seconds. *Start* at 0:00 only asks for a time. When the station starts ringing, or a power station starts by itself, the custom time closes.
+**Custom timer** opens a time in the card: start at 0:00, add with *+1*, *+5*, *+10 min*, take away with *−1 min*, or tap the time and type the minutes (*25*, *90*), then *Start*. *Cancel* closes it, and so does doing nothing for 30 seconds. *Start* at 0:00 only asks for a time. When the station starts ringing, or a power station starts by itself, it closes.
 
-![Custom: 7 minutes composed, Cancel and Start](images/cards-compose.png)
+![Custom timer: 7 minutes composed, Cancel and Start](images/cards-compose.png)
 
 **Undo.** After *Stop* – also while it rings – and when a new start replaced the station's timer, the card offers *Undo* for a few seconds. It brings the timer back as it was ([`home_timer.restore`](automations.md#actions)): a running one goes on with the time it had left, its preset's switch turns on again, a stopped ringing one rings again. *Undo* shows only on the screen where you tapped.
 
@@ -45,7 +45,7 @@ entity: sensor.kitchen_home_timer_timers
 
 The area's timers **without a station** – a station's timer is on its own card. Ringing ones first, then by the time left, paused ones last. Tap a timer to get its buttons (the same as on the station card) under it; a single timer, or a single ringing one, has them open already. When two or more ring, *Stop all* stops them together; tap one to stop or snooze only that one.
 
-Below: the area's quick timers – a running one shows its time and opens its buttons instead of starting again – and **Custom**, which adds a timer (nothing is replaced in an area).
+Below: the area's quick timers – a running one shows its time and opens its buttons instead of starting again – and, full width, **Custom timer**, which adds a timer (nothing is replaced in an area).
 
 ## Options
 

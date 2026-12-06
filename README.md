@@ -27,7 +27,7 @@
 
 Its own cards come with it – no resource to add:
 
-![Home Timer's dashboard cards: Hob 1 running, Hob 2 paused, the kettle ringing, the moka pot brewing and the kitchen's own timers](https://raw.githubusercontent.com/financelurker/ha-home-timer/main/docs/images/cards.png?v=9fd82ced0f)
+![Home Timer's dashboard cards: Hob 1 running, Hob 2 paused, the kettle ringing, the moka pot brewing and the kitchen's own timers](https://raw.githubusercontent.com/financelurker/ha-home-timer/main/docs/images/cards.png?v=a39c767cb9)
 
 ## Installation
 
