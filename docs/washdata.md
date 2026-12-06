@@ -44,7 +44,7 @@ While it runs, the card shows WashData's time left big ("~1:12 h"), under it the
 - when WashData says more, the card shows a range, "~3–15 min" – the bar dashed up to the low end, outlined up to WashData's value; close together (within 2 minutes or 10 %) it stays one number;
 - when WashData stays higher for 10 minutes, the low end reaches 0, or WashData recognises another program, WashData's value counts again.
 
-The station's sensor has both ends (`remaining_min`, `remaining_max`); its end time is the later one. Where you drew the program's phases in WashData's phase editor (WashData passes them on with its program), their names stand under the bar, the current one in bold, past ones struck through – without drawn phases, the bar stands alone. Before WashData knows the program, the card counts up ("detecting program"); an unknown program shows the station's usual duration as a guess ("~1:40 h"). Off, it shows the last cycle: program, how long, when.
+The station's sensor has both ends (`remaining_min`, `remaining_max` – WashData's own value, also when close); its end time is the later one. A pause does not count towards the 10 minutes. Where you drew the program's phases in WashData's phase editor (WashData passes them on with its program), their names stand under the bar, the current one in bold, past ones struck through – without drawn phases, the bar stands alone; before WashData has an estimate, there is no bar. Before WashData knows the program, the card counts up ("detecting program"); an unknown program shows the station's usual duration as a guess ("~1:40 h"). Off, it shows the last cycle: program, how long, when.
 
 ## For automations
 

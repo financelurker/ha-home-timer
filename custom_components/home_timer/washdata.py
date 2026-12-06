@@ -125,7 +125,8 @@ class Estimate:
         self.low_at: datetime | None = None  # None: not counting (paused)
         self.high: float | None = None  # WashData's last reading
         self.high_at: datetime | None = None  # when WashData's minutes last changed, or the cycle went on
-        self.above_since: datetime | None = None
+        self.above_since: datetime | None = None  # since when WashData is clearly above the low end
+        self.paused_at: datetime | None = None
         self.program: str | None = None  # the last real program (a flicker to none is no change)
         self.fresh = False  # another program was just recognised: its next minutes count too
 
@@ -144,18 +145,21 @@ class Estimate:
         new_minutes = minutes != self.high
         if new_minutes:
             self.high, self.high_at = minutes, max(changed_at, self.high_at or changed_at)
-        other_program = program is not None and self.program is not None and program != self.program
+        # another program: also the first one recognised after none ("detecting …")
+        other_program = program is not None and program != self.program and self.low is not None
         if program is not None:
             self.program = program
         low = self.low_now(now)
         # WashData may change the program and the minutes in either order: after another
         # program, its next minutes count too
         fresh, self.fresh = self.fresh and new_minutes, other_program or (self.fresh and not new_minutes)
-        if low is None or other_program or fresh or minutes <= low:
+        if low is None or other_program or fresh or minutes <= low or low <= 0:
             self._anchor(minutes, now, counting)
+        elif minutes - low <= max(CLOSE_MINUTES, CLOSE_SHARE * minutes):
+            self.above_since = None  # close: not "higher" (yet)
         elif self.above_since is None:
             self.above_since = now
-        elif now - self.above_since >= REANCHOR_AFTER or low <= 0:
+        elif now - self.above_since >= REANCHOR_AFTER:
             self._anchor(minutes, now, counting)
 
     def pause(self, now: datetime, *, counting: bool) -> None:
@@ -163,20 +167,21 @@ class Estimate:
         if counting and self.low is not None and self.low_at is None:
             self.low_at = now
             self.high_at = now if self.high_at is None or self.high_at < now else self.high_at
+            if self.above_since is not None and self.paused_at is not None:
+                self.above_since += now - self.paused_at  # a pause does not count towards the 10 minutes
+            self.paused_at = None
         elif not counting and self.low_at is not None:
-            self.low, self.low_at = self.low_now(now), None
+            self.low, self.low_at, self.paused_at = self.low_now(now), None, now
 
     def _anchor(self, minutes: float, now: datetime, counting: bool) -> None:
         self.low, self.low_at, self.above_since = minutes, now if counting else None, None
 
     def shown(self, now: datetime) -> tuple[float | None, float | None]:
-        """(low, high) to show; equal when close."""
+        """(low end, WashData's value – at least the low end); shown as one number when close."""
         low = self.low_now(now)
         if low is None:
             return None, None
         high = self.high if self.high is not None and self.high > low else low
-        if high - low <= max(CLOSE_MINUTES, CLOSE_SHARE * high):
-            high = low
         return round(low, 1), round(high, 1)
 
     def end(self) -> datetime | None:
@@ -238,8 +243,9 @@ class WashDataFollower:
         return self.engine.hass.states.get(self.entities[key]) if key in self.entities else None
 
     def _read_minutes(self) -> None:
-        """Pass WashData's minutes left (and program) to the estimate."""
-        if not self.in_cycle:
+        """Pass WashData's minutes left (and program) to the estimate (not while WashData is
+        unavailable: the low end goes on as it was)."""
+        if not self.in_cycle or self.state is None:
             return
         state = self.value(KEY_REMAINING)
         self.estimate.reading(
@@ -260,8 +266,8 @@ class WashDataFollower:
             "program": (_program(self.value(KEY_PROGRAM)) or self.program) if self.running else None,
             "phase": _program(self.value(KEY_PHASE)),
             "phases": _phases(self.value(KEY_PROGRAM)) if self.running else [],
-            # minutes left as of remaining_min_at: a range while WashData jumps higher (equal when
-            # close); the low end counts down from then (remaining_min_at is none while paused)
+            # minutes left as of remaining_min_at: the low end and WashData's value (one number when
+            # close, on the card); the low end counts down from then (remaining_min_at: none while paused)
             "remaining_min": low,
             "remaining_max": high,
             "remaining_min_at": now.isoformat() if low is not None and self.estimate.low_at is not None else None,

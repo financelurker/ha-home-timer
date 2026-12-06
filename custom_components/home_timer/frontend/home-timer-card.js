@@ -423,12 +423,14 @@ class HomeTimerCardBase extends LitElement {
     .bar {
       position: relative;
     }
-    .bar.est i,
-    .bar.est.dim i {
+    .bar.est i {
       background: repeating-linear-gradient(270deg, var(--ht-run) 0 8px, transparent 8px 12px); /* anchored right: steady while it drains */
     }
     .bar.est.dim i {
       background: repeating-linear-gradient(270deg, var(--disabled-text-color, var(--secondary-text-color)) 0 8px, transparent 8px 12px);
+    }
+    .bar.dim u {
+      border-color: var(--disabled-text-color, var(--secondary-text-color));
     }
     .bar u {
       position: absolute;
