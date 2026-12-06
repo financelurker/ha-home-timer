@@ -279,6 +279,11 @@ class HomeTimerCardBase extends LitElement {
       </div>`;
   }
 
+  // Custom opens the composer (it starts nothing yet): always alone in the last row, full width
+  customRow() {
+    return html`<div class="row one">${this.btn(this.t("custom"), "mdi:clock-plus-outline", () => this.openCompose(), "ghost")}</div>`;
+  }
+
   toastView() {
     const t = this._toast;
     if (!t) return nothing;
@@ -718,13 +723,13 @@ class HomeTimerStationCard extends HomeTimerCardBase {
     const presets = a.presets || [];
     const many = presets.length > SHOWN_PRESETS + 1 && !this._more;
     const shown = many ? presets.slice(0, SHOWN_PRESETS) : presets;
-    const custom = this.btn(this.t("custom"), "mdi:clock-plus-outline", () => this.openCompose(), "ghost");
-    return html`<div class="row ${presets.length ? "" : "one"}">
-        ${shown.map((p) => this.btn(p, null, () => this.call("start", entityId, { preset: p })))}
-        ${many ? this.btn(this.t("more", { count: presets.length - SHOWN_PRESETS }), "mdi:dots-horizontal", () => (this._more = true)) : nothing}
-        ${many ? nothing : custom}
-      </div>
-      ${many ? html`<div class="row one">${custom}</div>` : nothing}`;
+    return html`${presets.length
+        ? html`<div class="row">
+            ${shown.map((p) => this.btn(p, null, () => this.call("start", entityId, { preset: p })))}
+            ${many ? this.btn(this.t("more", { count: presets.length - SHOWN_PRESETS }), "mdi:dots-horizontal", () => (this._more = true)) : nothing}
+          </div>`
+        : nothing}
+      ${this.customRow()}`;
   }
 
   startCustom(entityId, a, seconds) {
@@ -938,8 +943,7 @@ class HomeTimerAreaCard extends HomeTimerCardBase {
 
   quickGrid(entityId, a, timers) {
     const quick = a.quick_timers || [];
-    return html`<div class="row ${quick.length ? "" : "one"}">
-      ${quick.map((q) => {
+    const buttons = quick.map((q) => {
         const run = timers.find((tm) => tm.preset === q || tm.name === q);
         if (!run) return this.btn(q, null, () => this.call("start", entityId, { preset: q }));
         const label =
@@ -947,9 +951,8 @@ class HomeTimerAreaCard extends HomeTimerCardBase {
             ? `${q} ${overtime(secondsSince(run.finished_at))}`
             : `${q} ${run.status === "active" ? hms(secondsUntil(run.ends_at)) : hms(run.remaining ?? 0)}`;
         return this.btn(label, null, () => (this._selected = run.id), run.status === "ringing" ? "ringq" : "on");
-      })}
-      ${this.btn(this.t("custom"), "mdi:clock-plus-outline", () => this.openCompose(), "ghost")}
-    </div>`;
+      });
+    return html`${quick.length ? html`<div class="row">${buttons}</div>` : nothing}${this.customRow()}`;
   }
 }
 

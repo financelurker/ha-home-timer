@@ -431,7 +431,7 @@
   "card.off": "Off",
   "card.reconnecting": "Reconnecting…",
   "card.last_known": "last known",
-  "card.custom": "Custom",
+  "card.custom": "Custom timer",
   "card.custom_timer": "Custom timer",
   "card.more": "More ({count})",
   "card.cancel": "Cancel",
