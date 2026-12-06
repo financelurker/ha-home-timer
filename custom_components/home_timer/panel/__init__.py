@@ -1,4 +1,4 @@
-"""The configuration panel (admins only).
+"""The configuration panel (admins only) and the dashboard cards.
 
 A web component (frontend/, Lit shipped with the integration: it works without
 internet) at /home-timer. It reads and writes through the websocket commands in
@@ -23,6 +23,7 @@ from .ws import async_setup_ws
 
 PANEL_ICON = "mdi:timer-cog-outline"
 COMPONENT = "home-timer-panel"
+CARDS = "home-timer-card.js"  # the dashboard cards, loaded on every dashboard
 STATIC = f"/{DOMAIN}_panel"  # + /<version>/<file>: a new version is loaded fresh
 FRONTEND = Path(__file__).parent.parent / "frontend"
 DATA_MODULE = f"{DOMAIN}_panel_module"
@@ -41,6 +42,10 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths([StaticPathConfig(base, str(FRONTEND), version != "0.0.0")])
     hass.data[DATA_MODULE] = f"{base}/{COMPONENT}.js"
     async_register_panel(hass)
+    from homeassistant.components import frontend  # noqa: PLC0415 (needs the frontend)
+
+    # the station and area cards: in the card picker of every dashboard, no resource to add
+    frontend.add_extra_js_url(hass, f"{base}/{CARDS}")
 
 
 @callback

@@ -40,9 +40,10 @@ async def async_setup_entry(
 
 
 class TimersSensor(AreaEntity, SensorEntity):
-    """How many timers the area has (active, paused or ringing); ``timers`` lists them."""
+    """How many timers the area has (active, paused or ringing); ``timers`` lists them,
+    ``quick_timers`` names the area's quick timers (for the area card)."""
 
-    _unrecorded_attributes = frozenset({"timers"})
+    _unrecorded_attributes = frozenset({"timers", "quick_timers"})
 
     @property
     def native_value(self) -> int:
@@ -59,6 +60,7 @@ class TimersSensor(AreaEntity, SensorEntity):
             "next_end": nxt.ends_at.isoformat() if nxt else None,
             "next_name": nxt.name if nxt else None,
             "timers": [t.as_dict(now) for t in timers],
+            "quick_timers": [p.name for p in self.engine.presets(None)],
         }
 
 
@@ -86,7 +88,8 @@ class StationTimerSensor(StationEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         timer = self.timer
-        extra = self._power_attributes()
+        # manual_controls: whether presets and a custom timer can be started by hand (the station card)
+        extra = {"manual_controls": self.station.manual_controls, **self._power_attributes()}
         if timer is None:
             return {"presets": [p.name for p in self.station.presets], **extra}
         info = timer.as_dict(dt_util.utcnow())
@@ -112,10 +115,13 @@ class StationTimerSensor(StationEntity, SensorEntity):
         if power is None:
             return {}
         watcher = self.engine.watcher(self.station.id)
+        usual = self.engine.usual_duration(self.station.id)
         attrs: dict[str, Any] = {
             "by_power": power.kind,
             "running": bool(watcher and watcher.running),
             "power_sensor": power.sensor,
+            "usual_duration": round(usual) if usual is not None else None,
+            "last_run": self.engine.power_stats.get(self.station.id, {}).get("last"),
         }
         if power.kind == "until_off":
             attrs["done_rule"] = power.done.describe()
