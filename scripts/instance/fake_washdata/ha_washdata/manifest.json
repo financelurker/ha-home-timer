@@ -1,0 +1,9 @@
+{
+  "domain": "ha_washdata",
+  "name": "WashData (test double)",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/financelurker/ha-home-timer",
+  "iot_class": "calculated",
+  "version": "0.0.1"
+}

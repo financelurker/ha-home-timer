@@ -53,10 +53,10 @@ A target names either stations or areas, not both (only `acknowledge` takes both
 | `home_timer_paused` | it is paused | |
 | `home_timer_resumed` | it is resumed | |
 | `home_timer_time_changed` | time is added or subtracted | `change` (seconds, negative when subtracted; at most what was left) |
-| `home_timer_finished` | it runs out | `late` (`true`: it ran out during a restart); for [power stations](power.md) `trigger`: `rule` or `off` |
+| `home_timer_finished` | it runs out | `late` (`true`: it ran out during a restart); for [power stations](power.md) `trigger`: `rule` or `off`; for [WashData](washdata.md) `trigger: washdata` and `program` |
 | `home_timer_reminder` | while it rings, every few minutes | `overtime` (seconds since it ran out) |
-| `home_timer_cancelled` | it is cancelled | `reason`: `manual`, `replaced` (a new or assigned timer on the station), `power_off` (a power station's appliance was switched off), `restored` (the timer it had replaced was restored) or `station_removed` (then `device_id` is the area's device; `station_name` is still the station's) |
-| `home_timer_acknowledged` | a ringing timer is acknowledged | `by`: `button`, `switch` (the switch of a quick timer, a station preset or a custom timer turned off), `action`, `todo` (checked off in a to-do list), `timeout` or `power` (a power station switched off); `overtime` |
+| `home_timer_cancelled` | it is cancelled | `reason`: `manual`, `replaced` (a new or assigned timer on the station), `power_off` (a power station's appliance was switched off, or a [WashData](washdata.md) cycle's end was missed), `restored` (the timer it had replaced was restored), `interrupted` (a [WashData](washdata.md) cycle was interrupted) or `station_removed` (then `device_id` is the area's device; `station_name` is still the station's) |
+| `home_timer_acknowledged` | a ringing timer is acknowledged | `by`: `button`, `switch` (the switch of a quick timer, a station preset or a custom timer turned off), `action`, `todo` (checked off in a to-do list), `timeout`, `power` (a power station switched off) or `quiet` (a [WashData](washdata.md) station set to only show the end); `overtime` |
 | `home_timer_assigned` | it is attached to a station (`home_timer.assign`) | `previous_station`, `previous_station_name` (when it moved from another station, else empty) |
 | `home_timer_restored` | a stopped, replaced or acknowledged timer is back (`home_timer.restore`) | |
 

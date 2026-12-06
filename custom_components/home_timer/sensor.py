@@ -33,7 +33,7 @@ async def async_setup_entry(
     wanted = {s.unique_id for s in area_sensors if s.unique_id}
     for station in engine.stations.values():
         sensors: list[SensorEntity] = [StationTimerSensor(engine, station, "station"), StationEndSensor(engine, station, "ends")]
-        if station.by_power:
+        if station.by_power or station.washdata is not None:
             sensors += [RunsSensor(engine, station, "runs"), UsualDurationSensor(engine, station, "usual_duration")]
         wanted.update(s.unique_id for s in sensors if s.unique_id)
         async_add_entities(sensors, config_subentry_id=station.id)
@@ -74,7 +74,11 @@ class StationTimerSensor(StationEntity, SensorEntity):
     _attr_name = None
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [STATE_IDLE, STATUS_ACTIVE, STATUS_PAUSED, STATUS_RINGING]
-    _unrecorded_attributes = frozenset({"source", "remaining", "overtime", "elapsed"})
+    # not recorded: what changes all the time, and WashData's live values (it records them itself)
+    _unrecorded_attributes = frozenset({
+        "source", "remaining", "overtime", "elapsed",
+        "power", "progress", "remaining_minutes", "total_minutes", "phase", "phases",
+    })
 
     def __init__(self, engine, station, key) -> None:
         super().__init__(engine, station, key)
@@ -90,7 +94,7 @@ class StationTimerSensor(StationEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         timer = self.timer
         # manual_controls: whether presets and a custom timer can be started by hand (the station card)
-        extra = {"manual_controls": self.station.manual_controls, **self._power_attributes()}
+        extra = {"manual_controls": self.station.manual_controls, **self._power_attributes(), **self._washdata_attributes()}
         if timer is None:
             return {"presets": [p.name for p in self.station.presets], **extra}
         info = timer.as_dict(dt_util.utcnow())
@@ -109,6 +113,24 @@ class StationTimerSensor(StationEntity, SensorEntity):
             "source": info["source"],
             "elapsed": info["elapsed"],
             "presets": [p.name for p in self.station.presets],
+        }
+
+    def _washdata_attributes(self) -> dict[str, Any]:
+        """A station following WashData: WashData's state, program, phase, time left … and the last cycle."""
+        if self.station.washdata is None:
+            return {}
+        follower = self.engine.watcher(self.station.id)
+        stats = self.engine.power_stats.get(self.station.id, {})
+        usual = self.engine.usual_duration(self.station.id)
+        return {
+            "by_washdata": True,
+            "on_done": self.station.washdata.on_done,
+            "running": bool(follower and follower.running),
+            **(follower.attributes() if follower else {}),
+            "usual_duration": round(usual) if usual is not None else None,
+            "last_run": stats.get("last"),
+            "last_program": stats.get("last_program"),
+            "last_at": stats.get("last_at"),
         }
 
     def _power_attributes(self) -> dict[str, Any]:

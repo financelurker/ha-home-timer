@@ -18,7 +18,7 @@ from homeassistant.helpers import entity_registry as er
 
 from ..const import CONF_AREA_ID, DEFAULT_OPTIONS, DOMAIN
 from ..power import MAX_STEPS, RULE_DEFAULTS, RULE_FIELDS, RULE_TYPES
-from ..stations import CONF_ICON, CONF_MODE, CONF_POWER, CONF_PRESETS, KINDS, MODE_MANUAL, POWER_DEFAULTS, SUBENTRY_STATION
+from ..stations import CONF_ICON, CONF_MODE, CONF_POWER, CONF_PRESETS, CONF_WASHDATA, KINDS, MODE_MANUAL, ON_DONE_RING, POWER_DEFAULTS, SUBENTRY_STATION
 from .edit import MAX_PRESET_SECONDS, OPTION_RANGES, POWER_RANGES
 
 
@@ -54,6 +54,7 @@ def area_view(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
                 "mode": data.get(CONF_MODE, MODE_MANUAL),
                 "presets": list(data.get(CONF_PRESETS) or []),
                 "power": {**POWER_DEFAULTS, **(data.get(CONF_POWER) or {})},
+                "washdata": {"device": None, "on_done": ON_DONE_RING, **(data.get(CONF_WASHDATA) or {})},
                 "version": version({"title": sub.title, "data": data}),
                 "device_id": _device(hass, sub.subentry_id, entry.entry_id),
                 "entities": {

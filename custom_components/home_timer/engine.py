@@ -379,7 +379,13 @@ class AreaTimers:
             # Home Assistant stops without unloading the area: keep the curves of runs going on
             self._unsub_stop = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._keep_curves)
 
+        from .washdata import WashDataFollower  # noqa: PLC0415 - it imports the engine's types
+
         for station in known.values():
+            if station.washdata is not None:
+                follower = WashDataFollower(self, station)
+                self._watchers.append(follower)
+                follower.start()
             if station.power is not None:
                 watcher = PowerWatcher(self, station)
                 self._watchers.append(watcher)
@@ -539,11 +545,15 @@ class AreaTimers:
         return next((w for w in self._watchers if w.station.id == station_id), None)
 
     @callback
-    def record_power_run(self, station_id: str, seconds: float) -> None:
-        """A power station's run (until done, or until it stopped): for the statistics."""
+    def record_power_run(self, station_id: str, seconds: float, *, program: str | None = None) -> None:
+        """A power station's run (until done, or until it stopped) or a WashData cycle: for the
+        statistics (``program``: WashData's, shown with the last cycle)."""
         stats = self.power_stats.setdefault(station_id, {"runs": 0, "durations": []})
         stats["runs"] = int(stats.get("runs", 0)) + 1
         stats["last"] = round(seconds, 1)
+        stats["last_at"] = dt_util.utcnow().isoformat()
+        if program is not None or "last_program" in stats:
+            stats["last_program"] = program
         stats["durations"] = [*stats.get("durations", []), round(seconds, 1)][-20:]
         self._changed()
 
@@ -579,6 +589,9 @@ class AreaTimers:
             return None
         if not timer.open:
             return timer.ends_at
+        follower = self.watcher(timer.station) if timer.station else None
+        if hasattr(follower, "expected_end"):
+            return follower.expected_end()  # WashData's time left (none while paused)
         usual = self.usual_duration(timer.station) if timer.station else None
         return timer.started_at + timedelta(seconds=usual) if usual else None
 

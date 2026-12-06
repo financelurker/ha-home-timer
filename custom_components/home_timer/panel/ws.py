@@ -40,6 +40,7 @@ from ..const import CONF_AREA_ID, DOMAIN
 from ..learn import MIN_MARKED, SEARCHES, Cancelled, forget_searches, search
 from ..runs import CURRENT, KEEP, RereadError, async_reread_run, compact, simulate, summary
 from ..stations import CONF_PRESETS, SUBENTRY_STATION, PowerConfig
+from ..washdata import is_washdata_device
 from .edit import check_options, check_presets, check_station, draft_power
 from .settings import async_save_settings, get_settings
 from .view import area_options, config_view, version
@@ -148,7 +149,10 @@ def ws_station_save(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     others = [s.title for s in entry.subentries.values() if s.subentry_type == SUBENTRY_STATION and s.subentry_id != station_id]
     registry = er.async_get(hass)
     title, data, errors = check_station(
-        msg["station"], others, lambda e: hass.states.get(e) is not None or registry.async_get(e) is not None
+        msg["station"],
+        others,
+        lambda e: hass.states.get(e) is not None or registry.async_get(e) is not None,
+        lambda d: is_washdata_device(hass, d),
     )
     if errors:
         connection.send_result(msg["id"], {"errors": errors})
@@ -204,8 +208,8 @@ def _engine(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
 def _current(engine: Any, station_id: str, *, curve: bool) -> dict[str, Any] | None:
     """The run going on now, if the station's appliance runs."""
     watcher = engine.watcher(station_id)
-    if watcher is None or not watcher.running or watcher.run_start is None:
-        return None
+    if watcher is None or not hasattr(watcher, "trace") or not watcher.running or watcher.run_start is None:
+        return None  # nothing running, or not a power station (WashData keeps its own curves)
     run = {
         "id": CURRENT,
         "start": watcher.run_start.isoformat(),
@@ -394,7 +398,7 @@ def ws_runs_mark(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     if msg["run_id"] == CURRENT:
         watcher = engine.watcher(msg["station_id"])
         try:
-            done = watcher.mark_done(msg.get("done")) if watcher is not None else None
+            done = watcher.mark_done(msg.get("done")) if hasattr(watcher, "mark_done") else None
         except ValueError:
             done = None
         if done is None:

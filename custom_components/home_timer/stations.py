@@ -8,6 +8,9 @@ name the subentry title. ``data`` holds the icon and the presets:
 
     {"icon": "mdi:stove", "presets": [{"id": "…", "name": "Rice", "duration": 600, "note": "…"}]}
 
+``mode`` says how it starts: ``manual`` (by hand), ``power`` (a power sensor, see
+``power``) or ``washdata`` (follows a WashData device, see ``washdata``).
+
 Each preset has its own id, so renaming it keeps its switch's entity.
 """
 
@@ -25,9 +28,17 @@ CONF_ICON = "icon"
 CONF_PRESETS = "presets"
 CONF_MODE = "mode"
 CONF_POWER = "power"
+CONF_WASHDATA = "washdata"
 
 MODE_MANUAL = "manual"
 MODE_POWER = "power"
+MODE_WASHDATA = "washdata"
+MODES = (MODE_MANUAL, MODE_POWER, MODE_WASHDATA)
+
+WASHDATA_DOMAIN = "ha_washdata"
+ON_DONE_RING = "ring"  # the cycle is done: the timer rings until acknowledged
+ON_DONE_SHOW = "show"  # it only shows it (WashData notifies): finished and acknowledged at once
+ON_DONE = (ON_DONE_RING, ON_DONE_SHOW)
 
 KIND_UNTIL_OFF = "until_off"  # runs until it switches off by itself; done by a rule
 KIND_START_PRESET = "start_preset"  # switching on starts a preset
@@ -103,12 +114,28 @@ class PowerConfig:
 
 
 @dataclass(frozen=True)
+class WashDataConfig:
+    """A station that follows a WashData device (washer, dryer, dishwasher …)."""
+
+    device: str  # the WashData device's id
+    on_done: str = ON_DONE_RING
+
+    @classmethod
+    def from_data(cls, data: dict[str, Any] | None) -> WashDataConfig | None:
+        if not data or not data.get("device"):
+            return None
+        on_done = data.get("on_done", ON_DONE_RING)
+        return cls(device=str(data["device"]), on_done=on_done if on_done in ON_DONE else ON_DONE_RING)
+
+
+@dataclass(frozen=True)
 class Station:
     id: str
     name: str
     icon: str | None = None
     presets: tuple[Preset, ...] = field(default_factory=tuple)
-    power: PowerConfig | None = None  # None: started by hand
+    power: PowerConfig | None = None  # None: not started by power
+    washdata: WashDataConfig | None = None  # None: not following WashData
 
     @property
     def by_power(self) -> bool:
@@ -117,6 +144,8 @@ class Station:
     @property
     def manual_controls(self) -> bool:
         """Presets, custom timer, pause and +1: by hand, or a power station that starts presets."""
+        if self.washdata is not None:
+            return False
         return self.power is None or self.power.kind == KIND_START_PRESET
 
     def preset(self, key: str) -> Preset | None:
@@ -161,6 +190,9 @@ def stations(entry: ConfigEntry) -> dict[str, Station]:
             presets=parse_presets(subentry.data.get(CONF_PRESETS)),
             power=PowerConfig.from_data(subentry.data.get(CONF_POWER))
             if subentry.data.get(CONF_MODE) == MODE_POWER
+            else None,
+            washdata=WashDataConfig.from_data(subentry.data.get(CONF_WASHDATA))
+            if subentry.data.get(CONF_MODE) == MODE_WASHDATA
             else None,
         )
     return result
