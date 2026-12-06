@@ -63,6 +63,8 @@ async def test_a_cycle_rings_when_done(hass: HomeAssistant, kitchen, freezer) ->
     assert hass.states.get(WASHER).state == "idle" and attrs["by_washdata"] is True and attrs["manual_controls"] is False
     assert hass.states.get("switch.kitchen_washer_custom_timer") is None  # nothing to start by hand
     await washdata(hass, "starting")
+    assert hass.states.get(WASHER).state == "idle"  # not a cycle yet, as for WashData
+    await washdata(hass, "running")
     assert hass.states.get(WASHER).state == "active" and hass.states.get(WASHER).attributes["remaining"] is None
     assert hass.states.get("binary_sensor.kitchen_washer_running").state == "on"
     await washdata(hass, "running", program="Baumwolle 60", remaining=72, phase="Spülen")
@@ -149,12 +151,14 @@ def test_the_panel_checks_the_washdata_device() -> None:
 
 async def test_the_panel_lists_what_it_reads(hass: HomeAssistant, kitchen) -> None:
     from custom_components.home_timer.panel.view import area_view
+    from custom_components.home_timer.washdata import washdata_entities
 
     device = await washdata_device(hass)
     await add_washdata_station(hass, kitchen, device)
     station = area_view(hass, kitchen)["stations"][0]
-    assert station["mode"] == "washdata" and station["washdata"]["device"] == device
-    assert station["washdata_entities"]["washer_state"] == STATE and station["washdata_entities"]["time_remaining"] == REMAINING
+    assert station["mode"] == "washdata" and station["washdata"] == {"device": device, "on_done": "ring"}
+    found = washdata_entities(hass, device)
+    assert found["washer_state"] == STATE and found["time_remaining"] == REMAINING
 
 
 async def test_restore_needs_the_cycle(hass: HomeAssistant, kitchen) -> None:
@@ -171,7 +175,7 @@ async def test_restore_needs_the_cycle(hass: HomeAssistant, kitchen) -> None:
 async def test_program_placeholders_and_phases(hass: HomeAssistant, kitchen) -> None:
     device = await washdata_device(hass)
     await add_washdata_station(hass, kitchen, device)
-    await washdata(hass, "starting", program="detecting...")
+    await washdata(hass, "running", program="detecting...")
     assert hass.states.get(WASHER).attributes["program"] is None  # WashData has none yet
     phases = [{"name": "Waschen", "start": 0, "end": 70, "description": ""}, {"name": "Spülen", "start": 70, "end": 115},
               {"name": "", "start": 115, "end": 120}, {"name": "kaputt", "start": "x", "end": 1}]
@@ -185,5 +189,56 @@ async def test_program_placeholders_and_phases(hass: HomeAssistant, kitchen) -> 
     await washdata(hass, "idle", program="off")
     attrs = hass.states.get(WASHER).attributes
     assert attrs["program"] is None and attrs["phases"] == [] and attrs["last_program"] == "Baumwolle 60"
-    await washdata(hass, "starting", program="detecting...")  # the next cycle: not the last one's program
+    await washdata(hass, "running", program="detecting...")  # the next cycle: not the last one's program
     assert hass.states.get(WASHER).attributes["program"] is None
+
+
+async def test_a_false_start_after_the_end_does_not_ring_again(hass: HomeAssistant, kitchen) -> None:
+    device = await washdata_device(hass)
+    await add_washdata_station(hass, kitchen, device)
+    ev = events(hass)
+    await washdata(hass, "running")
+    await washdata(hass, "finished")
+    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_washer_stop"}, blocking=True)
+    await washdata(hass, "starting")  # standby power near the threshold: WashData probes and falls back
+    await washdata(hass, "finished")
+    assert hass.states.get(WASHER).state == "idle"
+    assert len(ev["finished"]) == 1 and len(ev["started"]) == 1
+    assert hass.states.get("sensor.kitchen_washer_runs").state == "1"
+
+
+async def test_dont_ring_holds_for_the_whole_cycle(hass: HomeAssistant, kitchen) -> None:
+    device = await washdata_device(hass)
+    await add_washdata_station(hass, kitchen, device)
+    ev = events(hass)
+    await washdata(hass, "running")
+    await hass.services.async_call(DOMAIN, "cancel", {"timer_id": hass.states.get(WASHER).attributes["timer_id"]}, blocking=True)
+    for state in ("paused", "running", "unavailable", "running", "ending", "finished"):
+        await washdata(hass, state)
+    assert hass.states.get(WASHER).state == "idle" and not ev["finished"] and len(ev["started"]) == 1
+
+
+async def test_a_new_cycle_while_the_last_end_rings(hass: HomeAssistant, kitchen) -> None:
+    device = await washdata_device(hass)
+    await add_washdata_station(hass, kitchen, device)
+    ev = events(hass)
+    await washdata(hass, "running")
+    await washdata(hass, "finished")
+    await washdata(hass, "idle")  # nobody stopped it
+    assert hass.states.get(WASHER).state == "ringing"
+    await washdata(hass, "running")
+    assert hass.states.get(WASHER).state == "active" and ev["cancelled"][-1].data["reason"] == "replaced"
+    await washdata(hass, "finished")
+    assert len(ev["finished"]) == 2
+
+
+async def test_the_end_follows_washdatas_minutes_not_every_reading(hass: HomeAssistant, kitchen, freezer) -> None:
+    device = await washdata_device(hass)
+    await add_washdata_station(hass, kitchen, device)
+    await washdata(hass, "running", remaining=30)
+    end = hass.states.get("sensor.kitchen_washer_timer_end").state
+    await tick(hass, freezer, 3)
+    await washdata(hass, "running", phase="Spülen")  # another reading, same minutes left
+    assert hass.states.get("sensor.kitchen_washer_timer_end").state == end
+    await washdata(hass, "paused")
+    assert hass.states.get("sensor.kitchen_washer_timer_end").state == "unknown"  # no end while paused

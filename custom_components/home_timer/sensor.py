@@ -74,7 +74,11 @@ class StationTimerSensor(StationEntity, SensorEntity):
     _attr_name = None
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = [STATE_IDLE, STATUS_ACTIVE, STATUS_PAUSED, STATUS_RINGING]
-    _unrecorded_attributes = frozenset({"source", "remaining", "overtime", "elapsed"})
+    # not recorded: what changes all the time, and WashData's live values (it records them itself)
+    _unrecorded_attributes = frozenset({
+        "source", "remaining", "overtime", "elapsed",
+        "power", "progress", "remaining_minutes", "total_minutes", "phase", "phases",
+    })
 
     def __init__(self, engine, station, key) -> None:
         super().__init__(engine, station, key)

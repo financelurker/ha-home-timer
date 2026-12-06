@@ -903,7 +903,8 @@ class HomeTimerStationCard extends HomeTimerCardBase {
     const phases = a.phases; // drawn in WashData's phase editor, from its program sensor
     let labels = nothing;
     if (phases?.length) {
-      const span = Math.max(...phases.map((p) => p.end), a.total_minutes || 0);
+      // as WashData places them: minutes into the program, over its length (or the usual one)
+      const span = Math.max(...phases.map((p) => p.end), a.total_minutes || (a.usual_duration ? a.usual_duration / 60 : 0));
       labels = html`<div class="phases">${phases.map(
         (p) => html`<span class=${p.name === a.phase ? "on" : ""} style="left:${(100 * p.start) / span}%;width:${(100 * (p.end - p.start)) / span}%">${p.name}</span>`,
       )}</div>`;

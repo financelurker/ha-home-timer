@@ -39,14 +39,17 @@ KEY_PHASE = "current_phase"
 KEY_POWER = "current_power"  # W
 KEYS = (KEY_STATE, KEY_PROGRAM, KEY_REMAINING, KEY_TOTAL, KEY_PROGRESS, KEY_PHASE, KEY_POWER)
 
-# WashData's states (sensor <device>_state) and what they mean for the station
-RUNNING = frozenset({"starting", "running", "ending"})
+# WashData's states (sensor <device>_state) and what they mean for the station. A cycle is
+# in progress as WashData counts it (its CYCLE_IN_PROGRESS_STATES): "starting" is not yet a
+# cycle – a false start falls back to where it came from, often right after "finished".
+RUNNING = frozenset({"running", "ending"})
 PAUSED = frozenset({"paused", "user_paused"})
+CYCLE = RUNNING | PAUSED
 DONE = frozenset({"finished", "clean", "anti_wrinkle"})
 INTERRUPTED = frozenset({"interrupted", "force_stopped"})
 OFF = frozenset({"off", "idle", "delay_wait"})
 # what WashData's program sensor shows when there is no program (yet)
-NO_PROGRAM = frozenset({"off", "detecting...", "starting", "unknown", "none"})
+NO_PROGRAM = frozenset({"off", "detecting...", "starting", "restored...", "unknown", "none"})
 
 
 def washdata_entities(hass: HomeAssistant, device_id: str) -> dict[str, str]:
@@ -118,6 +121,7 @@ class WashDataFollower:
         self.entities: dict[str, str] = {}
         self.timer_id: str | None = None
         self.state: str | None = None  # WashData's state, None while unavailable
+        self.in_cycle = False  # a cycle goes on (kept while WashData is unavailable for a moment)
         self.program: str | None = None  # the cycle's program as last known (it is gone when it ends)
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -146,8 +150,8 @@ class WashDataFollower:
 
     @property
     def running(self) -> bool:
-        """A cycle is going on (running or paused)."""
-        return self.state in RUNNING or self.state in PAUSED
+        """A cycle is going on (running, paused or ending; also while WashData is unavailable meanwhile)."""
+        return self.in_cycle
 
     def value(self, key: str) -> Any:
         return self.engine.hass.states.get(self.entities[key]) if key in self.entities else None
@@ -168,11 +172,13 @@ class WashDataFollower:
         }
 
     def expected_end(self) -> datetime | None:
-        """WashData's estimate while a cycle runs (None without one)."""
-        remaining = _number(self.value(KEY_REMAINING))
+        """WashData's estimate while a cycle runs (None without one, and while paused): its
+        whole minutes left from when they last changed, so the end does not move with every reading."""
+        state = self.value(KEY_REMAINING)
+        remaining = _number(state)
         if remaining is None or self.state not in RUNNING:
             return None
-        return dt_util.utcnow() + timedelta(minutes=remaining)
+        return state.last_changed.replace(microsecond=0) + timedelta(minutes=remaining)
 
     def _ours(self) -> Any:
         timer = self.engine.timer_at(self.station.id)
@@ -193,21 +199,24 @@ class WashDataFollower:
     @callback
     def _follow(self, *, late: bool = False) -> None:
         """WashData's state changed (or the area started: ``late``)."""
-        previous = self.state
         self.state = _text(self.value(KEY_STATE))
-        if self.running and previous not in RUNNING | PAUSED:
-            self.program = None  # a new cycle
-        program = _program(self.value(KEY_PROGRAM))
-        if program and (self.running or self.state in DONE):
-            self.program = program
         timer = self._ours()
         if self.state is None:  # WashData unavailable: wait, keep what there is
             self.engine.notify_power()
             return
-        if self.state in RUNNING or self.state in PAUSED:
-            if timer is None:
+        new_cycle = self.state in CYCLE and not self.in_cycle
+        self.in_cycle = self.state in CYCLE
+        if new_cycle:
+            self.program = None
+        program = _program(self.value(KEY_PROGRAM))
+        if program and (self.in_cycle or self.state in DONE):
+            self.program = program
+        if self.in_cycle:
+            # a timer only when the cycle begins (after a reload: when there is none): "Don't ring"
+            # holds for the rest of the cycle; a last end still ringing is replaced
+            if new_cycle and (timer is None or timer.status != STATUS_ACTIVE):
                 timer = self.engine.start(self.station.name, 0, station=self.station.id, open_ended=True, source=WASHDATA_SOURCE)
-            self.timer_id = timer.id
+            self.timer_id = timer.id if timer is not None and timer.status == STATUS_ACTIVE else None
         elif self.state in DONE:
             if timer is not None and timer.status == STATUS_ACTIVE:
                 self._done(timer, late=late)
@@ -217,7 +226,7 @@ class WashDataFollower:
         elif self.state in OFF and timer is not None and timer.status == STATUS_ACTIVE:
             # the end was missed (e.g. WashData went from finished to idle while the area was away)
             self.engine.cancel(timer.id, reason=REASON_POWER_OFF)
-        if self.state not in RUNNING and self.state not in PAUSED:
+        if not self.in_cycle:
             self.timer_id = timer.id if timer is not None and timer.status == STATUS_RINGING else None
         self.engine.notify_power()
 

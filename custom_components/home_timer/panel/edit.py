@@ -183,7 +183,7 @@ def check_station(
         if mode == MODE_POWER:  # a manual station keeps its power settings (invalid values reset), unchecked
             errors.update(power_errors)
     washdata_raw = raw.get(CONF_WASHDATA) if isinstance(raw.get(CONF_WASHDATA), dict) else {}
-    if mode == MODE_WASHDATA or washdata_raw:
+    if mode == MODE_WASHDATA or washdata_raw.get("device"):
         washdata, washdata_errors = _check_washdata(washdata_raw, washdata_device)
         data[CONF_WASHDATA] = washdata
         if mode == MODE_WASHDATA:

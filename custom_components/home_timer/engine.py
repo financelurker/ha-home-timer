@@ -590,8 +590,8 @@ class AreaTimers:
         if not timer.open:
             return timer.ends_at
         follower = self.watcher(timer.station) if timer.station else None
-        if (estimate := getattr(follower, "expected_end", lambda: None)()) is not None:
-            return estimate  # WashData's time left
+        if hasattr(follower, "expected_end"):
+            return follower.expected_end()  # WashData's time left (none while paused)
         usual = self.usual_duration(timer.station) if timer.station else None
         return timer.started_at + timedelta(seconds=usual) if usual else None
 

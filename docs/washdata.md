@@ -23,17 +23,17 @@ Below, the panel lists what it reads from WashData and whether it found it. Wash
 
 | WashData's state | The station |
 |---|---|
-| `starting`, `running`, `ending` | a timer runs (counting up, like a power station that rings when done) |
+| `running`, `ending` | a timer runs (counting up, like a power station that rings when done); `starting` is not a cycle yet, as for WashData itself |
 | `paused`, `user_paused` | the timer goes on; the card shows *Paused* |
 | `finished`, `clean`, `anti_wrinkle` | the cycle is done: it rings (or only shows it) |
 | `interrupted`, `force_stopped` | the timer is cancelled (`reason: interrupted`), nothing rings |
-| `off`, `idle`, `delay_wait` | nothing runs |
+| `off`, `idle`, `delay_wait` | nothing runs; a timer still running then (the end was missed, e.g. while the area was reloaded) is cancelled with `reason: power_off` |
 
 A station by WashData has no presets, custom timer or pause – WashData decides. Its device has the timer, when it ends (WashData's estimate), *Ringing*, *Running*, *Stop*, how often it ran and its usual duration.
 
 *Don't ring* on the card (or `home_timer.cancel`) stops the timer for this cycle only; the machine runs on, and the next cycle starts a new timer. *Undo* brings it back while the cycle goes on.
 
-When Home Assistant restarts during a cycle, the timer goes on; a cycle that finished meanwhile rings right after the start (`late: true`).
+When Home Assistant restarts during a cycle, the timer goes on; a cycle that finished meanwhile rings when Home Timer sees it (with `late: true` if WashData already shows it when the area starts). A new cycle while the last end still rings replaces it.
 
 ## On the card
 

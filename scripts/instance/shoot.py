@@ -417,7 +417,7 @@ def main() -> None:
                 return card.locator(".st").inner_text()
 
             check("off", "Off" in step("off"))
-            check("started: running, detecting", "Running" in step("started", washer_state="starting", washer_program="detecting...", current_power=2150)
+            check("started: running, detecting", "Running" in step("started", washer_state="running", washer_program="detecting...", current_power=2150)
                   and "detecting" in card.locator(".sub").inner_text())
             step("running", washer_state="running", washer_program="Cotton 60", current_phase="Rinse", time_remaining=72,
                  total_duration=134, cycle_progress=46, current_power=410)

@@ -1043,7 +1043,7 @@ class HomeTimerPanel extends LitElement {
               <td class="mono">${found[k] || "–"}</td>
               <td>${found[k] ? html`<ha-icon class="ok" icon="mdi:check"></ha-icon>` : html`<ha-icon class="miss" icon="mdi:minus"></ha-icon>`}</td></tr>`)}
             </table>
-            ${found.washer_state ? nothing : html`<div class="err" role="alert">${t("error.unknown_washdata_device")}</div>`}`
+            ${found.washer_state || this._errors[key]?.["washdata.device"] ? nothing : html`<div class="err" role="alert">${t("error.unknown_washdata_device")}</div>`}`
         : nothing}
     </div></div>`;
   }
