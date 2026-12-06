@@ -307,6 +307,16 @@
           "description": "The timer to attach, e.g. one started without a station."
         }
       }
+    },
+    "restore": {
+      "name": "Restore",
+      "description": "Brings back a timer stopped, replaced or acknowledged in the last minute, as it was (Undo). A running one goes on with the time it had left; the timer that replaced it is stopped.",
+      "fields": {
+        "timer_id": {
+          "name": "Timer ID",
+          "description": "The id of the timer that was stopped, replaced or acknowledged."
+        }
+      }
     }
   },
   "exceptions": {
@@ -381,6 +391,9 @@
     },
     "not_running": {
       "message": "The appliance is not running – nothing to mark as done."
+    },
+    "not_restorable": {
+      "message": "The timer {timer_id} cannot be restored: it was not stopped, replaced or acknowledged in the last minute."
     }
   },
   "device_automation": {
@@ -389,7 +402,8 @@
       "finished": "Timer finished",
       "reminder": "Timer reminds (still ringing)",
       "acknowledged": "Timer acknowledged",
-      "assigned": "Timer assigned to the station"
+      "assigned": "Timer assigned to the station",
+      "restored": "Timer restored"
     }
   }
 }

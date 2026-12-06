@@ -42,6 +42,7 @@ from .const import (
     SERVICE_ASSIGN,
     SERVICE_CANCEL,
     SERVICE_PAUSE,
+    SERVICE_RESTORE,
     SERVICE_RESUME,
     SERVICE_START,
     SERVICE_SUBTRACT_TIME,
@@ -66,6 +67,7 @@ TIME_SCHEMA = vol.Schema(
     {**cv.TARGET_SERVICE_FIELDS, vol.Optional(ATTR_TIMER_ID): cv.string, vol.Required(ATTR_DURATION): _DURATION}
 )
 ASSIGN_SCHEMA = vol.Schema({**cv.TARGET_SERVICE_FIELDS, vol.Required(ATTR_TIMER_ID): cv.string})
+RESTORE_SCHEMA = vol.Schema({**cv.TARGET_SERVICE_FIELDS, vol.Required(ATTR_TIMER_ID): cv.string})
 ACKNOWLEDGE_SCHEMA = vol.Schema({**cv.TARGET_SERVICE_FIELDS, vol.Optional(ATTR_TIMER_ID): cv.string})
 
 
@@ -268,6 +270,16 @@ def async_register_services(hass: HomeAssistant) -> None:
         timer = _run(engine.assign, timer_id, station_id)
         return {"timer": timer.as_dict(dt_util.utcnow())}
 
+    async def restore(call: ServiceCall) -> ServiceResponse:
+        """A timer stopped, replaced or acknowledged in the last minute comes back (Undo)."""
+        timer_id = call.data[ATTR_TIMER_ID]
+        engine = next((e for e in _engines(hass).values() if e.restorable(timer_id)), None)
+        if engine is None:
+            raise _error("not_restorable", timer_id=timer_id)
+        timer = _run(engine.restore, timer_id)
+        return {"timer": timer.as_dict(dt_util.utcnow())}
+
+    hass.services.async_register(DOMAIN, SERVICE_RESTORE, restore, RESTORE_SCHEMA, SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_START, start, START_SCHEMA, SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_ASSIGN, assign, ASSIGN_SCHEMA, SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, SERVICE_PAUSE, pause, TIMER_SCHEMA)

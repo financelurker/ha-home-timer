@@ -406,6 +406,7 @@ def ws_runs_mark(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     if run is None:
         connection.send_error(msg["id"], "not_found", "Unknown run")
         return
+    engine.notify_power()  # the station's learning state
     connection.send_result(msg["id"], {"marks": run["marks"]})
 
 
@@ -419,6 +420,7 @@ def ws_runs_skip(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     if run is None:
         connection.send_error(msg["id"], "not_found", "Unknown run")
         return
+    engine.notify_power()  # the station's learning state
     connection.send_result(msg["id"], {"skip": run["skip"]})
 
 

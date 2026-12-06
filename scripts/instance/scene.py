@@ -48,6 +48,15 @@ DASHBOARD = {
                 {"type": "todo-list", "entity": "todo.kitchen_timers", "title": "Kitchen timers", "hide_create": True, "hide_completed": True},
             ]},
         ],
+    }, {
+        "title": "Cards", "path": "cards", "type": "sections", "max_columns": 4,
+        "sections": [
+            {"type": "grid", "cards": [{"type": "custom:home-timer-station-card", "entity": "sensor.kitchen_hob_1"}]},
+            {"type": "grid", "cards": [{"type": "custom:home-timer-station-card", "entity": "sensor.kitchen_hob_2"},
+                                       {"type": "custom:home-timer-station-card", "entity": "sensor.kitchen_kettle"}]},
+            {"type": "grid", "cards": [{"type": "custom:home-timer-station-card", "entity": "sensor.kitchen_moka_pot"}]},
+            {"type": "grid", "cards": [{"type": "custom:home-timer-area-card", "entity": "sensor.kitchen_home_timer_timers"}]},
+        ],
     }],
 }
 

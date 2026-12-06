@@ -127,6 +127,9 @@
     },
     "assign": {
       "service": "mdi:timer-marker-outline"
+    },
+    "restore": {
+      "service": "mdi:undo"
     }
   }
 }

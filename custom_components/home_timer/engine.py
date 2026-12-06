@@ -47,6 +47,7 @@ from .const import (
     DOMAIN,
     EVENT_ACKNOWLEDGED,
     EVENT_ASSIGNED,
+    EVENT_RESTORED,
     EVENT_CANCELLED,
     EVENT_FINISHED,
     EVENT_PAUSED,
@@ -56,6 +57,8 @@ from .const import (
     EVENT_TIME_CHANGED,
     REASON_MANUAL,
     REASON_REPLACED,
+    REASON_RESTORED,
+    RESTORE_SECONDS,
     REASON_STATION_REMOVED,
     SIGNAL_TIMERS_CHANGED,
     STATUS_ACTIVE,
@@ -214,6 +217,9 @@ class AreaTimers:
         self.entry = entry
         self.area_id: str = entry.data[CONF_AREA_ID]
         self.timers: dict[str, Timer] = {}
+        # stopped, replaced and acknowledged timers, restorable for a minute (not stored):
+        # id → (the timer as it was, when it went, the timer that replaced it)
+        self._removed: dict[str, tuple[Timer, datetime, str | None]] = {}
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, storage_key(entry.entry_id))
         self._scheduled: dict[str, list[CALLBACK_TYPE]] = {}
         self._listeners: list[Callable[[], None]] = []
@@ -448,12 +454,15 @@ class AreaTimers:
             source = _copy(source or {})
         except (TypeError, ValueError):
             raise TimerError("invalid_source") from None
+        replaced: list[str] = []
         if station is not None:
             for other in list(self.timers.values()):
                 if other.station == station:
                     self.cancel(other.id, reason=REASON_REPLACED)
+                    replaced.append(other.id)
         elif quick is not None and (other := self.quick_timer(quick)) is not None:
             self.cancel(other.id, reason=REASON_REPLACED)  # one run per quick timer
+            replaced.append(other.id)
         now = dt_util.utcnow()
         timer = Timer(
             id=ulid_now(),
@@ -471,6 +480,7 @@ class AreaTimers:
             quick=quick,
         )
         self.timers[timer.id] = timer
+        self._replaced_by(replaced, timer.id)
         self._schedule(timer)
         self._fire(EVENT_STARTED, timer)
         self._changed()
@@ -754,7 +764,7 @@ class AreaTimers:
         if timer.station == station_id:
             return timer
         if (other := self.timer_at(station_id)) is not None:
-            self.cancel(other.id, reason=REASON_REPLACED)
+            self.cancel(other.id, reason=REASON_REPLACED)  # restorable; restoring it replaces this one back
         known = self.stations
         previous_id = timer.station
         previous_name = (known[previous_id].name if previous_id in known else timer.station_name) if previous_id else None
@@ -772,6 +782,8 @@ class AreaTimers:
     @callback
     def cancel(self, timer_id: str, *, reason: str = REASON_MANUAL) -> None:
         timer = self.get(timer_id)
+        if reason in (REASON_MANUAL, REASON_REPLACED):
+            self._keep_removed(timer)
         self._remove(timer)
         self._fire(EVENT_CANCELLED, timer, reason=reason)
         self._changed()
@@ -782,6 +794,7 @@ class AreaTimers:
         if timer.status != STATUS_RINGING:
             raise TimerError("not_ringing", name=timer.name)
         overtime = timer.overtime(dt_util.utcnow())
+        self._keep_removed(timer)
         self._remove(timer)
         self._fire(EVENT_ACKNOWLEDGED, timer, by=by, overtime=round(overtime))
         self._changed()
@@ -793,6 +806,61 @@ class AreaTimers:
         for timer in ringing:
             self.acknowledge(timer.id, by=by)
         return len(ringing)
+
+    def restorable(self, timer_id: str) -> bool:
+        self._forget_old()
+        return timer_id in self._removed
+
+    @callback
+    def restore(self, timer_id: str) -> Timer:
+        """Bring back a timer stopped, replaced or acknowledged in the last minute, as it was:
+        same id, preset and switch, total duration. A running one goes on with the time it
+        had left, a paused one stays paused, an acknowledged one rings again. The timer that
+        replaced it is stopped (``reason: restored``); one in its place otherwise is replaced."""
+        self._forget_old()
+        if timer_id not in self._removed:
+            raise TimerError("not_restorable", timer_id=timer_id)
+        timer, removed_at, replaced_by = self._removed[timer_id]
+        if timer.station is not None and timer.station not in self.stations:
+            raise TimerError("unknown_station", station=timer.station_name or timer.station)
+        watcher = self.watcher(timer.station) if timer.open and timer.station else None
+        if timer.open and not (watcher and watcher.running):
+            # a power station's open timer finishes only by its watcher: the run it belonged to is over
+            raise TimerError("not_restorable", timer_id=timer_id)
+        del self._removed[timer_id]
+        if replaced_by is not None and replaced_by in self.timers:
+            self.cancel(replaced_by, reason=REASON_RESTORED)
+        if timer.station is not None and (other := self.timer_at(timer.station)) is not None:
+            self.cancel(other.id, reason=REASON_REPLACED)
+        elif timer.station is None and timer.quick is not None and (other := self.quick_timer(timer.quick)) is not None:
+            self.cancel(other.id, reason=REASON_REPLACED)
+        now = dt_util.utcnow()
+        if timer.status == STATUS_ACTIVE and timer.ends_at is not None:
+            timer.ends_at = now + max(timedelta(seconds=1), timer.ends_at - removed_at)
+        elif timer.status == STATUS_RINGING:
+            timer.ring_anchor = now  # reminders and auto-dismiss count again
+        self.timers[timer.id] = timer
+        if watcher is not None:
+            watcher.timer_id = timer.id  # the run going on finishes it again
+        self._schedule(timer)
+        self._fire(EVENT_RESTORED, timer)
+        self._changed()
+        return timer
+
+    def _keep_removed(self, timer: Timer) -> None:
+        self._forget_old()
+        self._removed[timer.id] = (Timer.from_store(timer.to_store()), dt_util.utcnow(), None)
+
+    def _replaced_by(self, ids: list[str], new_id: str) -> None:
+        for timer_id in ids:
+            if timer_id in self._removed:
+                timer, removed_at, _ = self._removed[timer_id]
+                self._removed[timer_id] = (timer, removed_at, new_id)
+
+    def _forget_old(self) -> None:
+        limit = dt_util.utcnow() - timedelta(seconds=RESTORE_SECONDS)
+        for timer_id in [k for k, (_, at, _) in self._removed.items() if at < limit]:
+            del self._removed[timer_id]
 
     def get(self, timer_id: str) -> Timer:
         try:

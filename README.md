@@ -19,14 +19,15 @@
 - **[For your own automations](https://github.com/financelurker/ha-home-timer/blob/main/docs/automations.md):** events for every step, with the area, a note and your own data – e.g. a phone notification with "Got it" and "+2 min".
 - **[Stations](https://github.com/financelurker/ha-home-timer/blob/main/docs/stations.md):** hob 1, rice cooker, bathtub … each a device in the area with one timer at a time, its state and end as sensors, and buttons for pause, +1 minute and stop.
 - **[Presets](https://github.com/financelurker/ha-home-timer/blob/main/docs/stations.md#adding-a-station):** known durations per station, one switch each – no card needed; [created while cooking](https://github.com/financelurker/ha-home-timer/blob/main/docs/stations.md#creating-presets-while-cooking) from a custom timer.
+- **[Dashboard cards](https://github.com/financelurker/ha-home-timer/blob/main/docs/cards.md):** a card per station and one per area, built in – the time left big, presets and a custom time, pause, stop, ringing in red, *Undo* after a stop.
 - **[Dashboard controls](https://github.com/financelurker/ha-home-timer/blob/main/docs/timers.md#starting-timers-from-a-dashboard)** for timers without a station: quick timers as switches (one tap starts and stops), a custom duration, "save as preset".
 - **[Power stations](https://github.com/financelurker/ha-home-timer/blob/main/docs/power.md):** a power sensor starts the timer – it rings when the appliance is done (e.g. a moka pot), starts a preset when switched on, or warns if it runs too long. Every run is [stored with its power curve](https://github.com/financelurker/ha-home-timer/blob/main/docs/power.md#runs).
-- **[Device triggers](https://github.com/financelurker/ha-home-timer/blob/main/docs/automations.md#device-triggers)** per station and per area: started, finished, reminder, acknowledged.
+- **[Device triggers](https://github.com/financelurker/ha-home-timer/blob/main/docs/automations.md#device-triggers)** per station and per area: started, finished, reminder, acknowledged, restored.
 - **[Its own panel](https://github.com/financelurker/ha-home-timer/blob/main/docs/panel.md):** every station in one bar, its runs, rules and settings on tabs, with what each station does right now – also on the phone.
 
-No custom card needed – a dashboard of plain tile cards:
+Its own cards come with it – no resource to add:
 
-![A dashboard: Hob 1 with its presets, appliances on smart plugs, quick timers and the ringing timers as a to-do list](https://raw.githubusercontent.com/financelurker/ha-home-timer/main/docs/images/dashboard.png?v=66259db8dd)
+![Home Timer's dashboard cards: Hob 1 running, Hob 2 paused, the kettle ringing, the moka pot brewing and the kitchen's own timers](https://raw.githubusercontent.com/financelurker/ha-home-timer/main/docs/images/cards.png?v=9fd82ced0f)
 
 ## Installation
 
@@ -63,6 +64,7 @@ Without the button: HACS → ⋮ → **Custom repositories** → add `https://gi
 | [The panel](https://github.com/financelurker/ha-home-timer/blob/main/docs/panel.md) | opening it, areas, area options, stations, saving |
 | [Stations and presets](https://github.com/financelurker/ha-home-timer/blob/main/docs/stations.md) | adding a station, presets, its device and entities, one timer per station |
 | [Power stations](https://github.com/financelurker/ha-home-timer/blob/main/docs/power.md) | stations started by a power sensor: kinds, done rules, entities |
+| [Dashboard cards](https://github.com/financelurker/ha-home-timer/blob/main/docs/cards.md) | the station card and the area card: states, custom time, undo, options, Overview Plus |
 | [Timers](https://github.com/financelurker/ha-home-timer/blob/main/docs/timers.md) | dashboard controls and quick timers, life cycle, ringing, to-do list, options, restarts |
 | [Automations](https://github.com/financelurker/ha-home-timer/blob/main/docs/automations.md) | actions, events and device triggers, with YAML examples |
 | [Reference](https://github.com/financelurker/ha-home-timer/blob/main/docs/reference.md) | entities and attributes |

@@ -324,6 +324,78 @@ def main() -> None:
         if want("dashboard"):
             go(page, "/dashboard-timers/kitchen", 5000)
             page.screenshot(path=OUT / "dashboard.png")
+        if want("cards"):
+            go(page, "/dashboard-timers/cards", 5000)
+            check("the cards are defined", page.evaluate("!!customElements.get('home-timer-station-card') && !!customElements.get('home-timer-area-card')"))
+            page.screenshot(path=OUT / "cards.png")
+            # Overview Plus device rules: the station card with the area's device shows the area card
+            check("an area's device gets the area card", page.evaluate("""() => {
+                const hass = document.querySelector('home-assistant').hass;
+                const el = document.createElement('home-timer-station-card');
+                el.setConfig({type: 'custom:home-timer-station-card', device: hass.entities['sensor.kitchen_home_timer_timers'].device_id});
+                el.hass = hass;
+                document.body.appendChild(el);
+                return new Promise((ok) => setTimeout(() => { const r = !!el.shadowRoot.querySelector('home-timer-area-card'); el.remove(); ok(r); }, 1500));
+            }"""))
+            hob = page.locator("home-timer-station-card").nth(0)
+            area = page.locator("home-timer-area-card")
+            hass_js = "document.querySelector('home-assistant').hass"
+            rice_id = page.evaluate(f"{hass_js}.states['sensor.kitchen_hob_1'].attributes.timer_id")
+            # stop with Undo
+            hob.locator("button[aria-label='Stop']").click()
+            page.wait_for_timeout(1500)
+            check("stopping offers Undo", hob.locator(".toast .undo").count() == 1)
+            page.screenshot(path=OUT / "cards-stopped.png")
+            hob.locator(".toast .undo").click()
+            page.wait_for_timeout(1500)
+            check("Undo brings the same timer back", page.evaluate(f"{hass_js}.states['sensor.kitchen_hob_1'].attributes.timer_id") == rice_id)
+            check("Undo keeps its switch on", page.evaluate(f"{hass_js}.states['switch.kitchen_hob_1_rice'].state") == "on")
+            # Custom on the area: +5, +1, +1 = 7 min
+            area.locator("button.ghost").click()
+            for label in ("+5 min", "+1 min", "+1 min"):
+                area.locator("button.k", has_text=label).first.click()
+            page.wait_for_timeout(300)
+            check("Custom composes 7:00", "7:00" in area.locator(".dial").inner_text())
+            page.screenshot(path=OUT / "cards-compose.png")
+            area.locator("button.go").click()
+            page.wait_for_timeout(1500)
+            check("Custom started a timer", area.locator("button.r", has_text="Custom timer").count() >= 1)
+            # Start at 0:00 shows a hint
+            area.locator("button.ghost").click()
+            area.locator("button.go").click()
+            page.wait_for_timeout(300)
+            check("Start at 0:00 asks for time", area.locator(".err").count() == 1)
+            area.locator("button.k", has_text="Cancel").click()
+            page.wait_for_timeout(1500)
+            page.screenshot(path=OUT / "cards-after.png")
+            # a hob rings: snooze, then stop
+            page.evaluate("document.querySelector('home-assistant').hass.callService('home_timer', 'start', {name: 'Eggs', duration: '0:00:03'}, {entity_id: 'sensor.kitchen_hob_2'})")
+            page.wait_for_timeout(6000)
+            hob2 = page.locator("home-timer-station-card").nth(1)
+            check("a ringing hob offers ring again later", hob2.locator("button.k", has_text="ring again later").count() == 1)
+            page.screenshot(path=OUT / "cards-ringing.png")
+            hob2.locator("button.k", has_text="ring again later").click()
+            page.wait_for_timeout(1500)
+            check("snoozed after +1 min", "Snoozed" in hob2.locator(".st").inner_text())
+            page.screenshot(path=OUT / "cards-snoozed.png")
+            hob2.locator("button[aria-label='Stop']").click()
+            page.wait_for_timeout(1500)
+            check("the hob is ready again", "Ready" in hob2.locator(".st").inner_text())
+            # a ringing timer stopped by mistake rings again with Undo
+            page.evaluate(f"{hass_js}.callService('home_timer', 'start', {{name: 'Eggs', duration: '0:00:02'}}, {{entity_id: 'sensor.kitchen_hob_2'}})")
+            page.wait_for_timeout(5000)
+            hob2.locator("button.stop").click()
+            page.wait_for_timeout(1500)
+            hob2.locator(".toast .undo").click()
+            page.wait_for_timeout(1500)
+            check("Undo after Stop rings again", "Ringing" in hob2.locator(".st").inner_text())
+            hob2.locator("button.stop").click()
+            page.wait_for_timeout(1000)
+            page.screenshot(path=OUT / "cards-ready.png")
+            page.set_viewport_size({"width": 390, "height": 1600})
+            go(page, "/dashboard-timers/cards", 4000)
+            page.screenshot(path=OUT / "cards-phone.png", full_page=True)
+            page.set_viewport_size({"width": 1366, "height": 860})
         if want("device"):
             go(page, f"/config/devices/device/{ref['hob']['device_id']}", 4000)
             page.screenshot(path=OUT / "device.png")
