@@ -69,7 +69,7 @@ async def test_a_cycle_rings_when_done(hass: HomeAssistant, kitchen, freezer) ->
     assert hass.states.get("binary_sensor.kitchen_washer_running").state == "on"
     await washdata(hass, "running", program="Baumwolle 60", remaining=72, phase="Spülen")
     attrs = hass.states.get(WASHER).attributes
-    assert attrs["program"] == "Baumwolle 60" and attrs["phase"] == "Spülen" and attrs["remaining_minutes"] == 72
+    assert attrs["program"] == "Baumwolle 60" and attrs["phase"] == "Spülen" and attrs["remaining_min"] == attrs["remaining_max"] == 72
     assert attrs["washdata_state"] == "running"
     assert hass.states.get("sensor.kitchen_washer_timer_end").state not in ("unknown", "unavailable")  # WashData's estimate
     await washdata(hass, "paused")
@@ -244,22 +244,53 @@ async def test_the_end_follows_washdatas_minutes_not_every_reading(hass: HomeAss
     assert hass.states.get("sensor.kitchen_washer_timer_end").state == "unknown"  # no end while paused
 
 
-async def test_the_minutes_left_hold_until_lower(hass: HomeAssistant, kitchen, freezer) -> None:
+async def test_the_minutes_left_as_a_range(hass: HomeAssistant, kitchen, freezer) -> None:
+    """WashData jumps back and forth: lower is taken, the low end counts down, higher shows a range,
+    and WashData's value comes back after 10 minutes, at 0 or for another program."""
     device = await washdata_device(hass)
     await add_washdata_station(hass, kitchen, device)
     shown = []
-    for program, minutes in (("Baumwolle 60", 40), ("Baumwolle 60", 35), ("Baumwolle 60", 38), ("Baumwolle 60", 30),
-                             ("Baumwolle 60", 35), ("Baumwolle 60", 28), ("Pflegeleicht", 52)):
-        await tick(hass, freezer, 60)
-        await washdata(hass, "running", program=program, remaining=minutes)
-        shown.append(hass.states.get(WASHER).attributes["remaining_minutes"])
-    assert shown == [40, 35, 35, 30, 30, 28, 52]  # higher only for another program
+
+    async def at(minute_step, minutes, program="Baumwolle 60", state="running"):
+        await tick(hass, freezer, minute_step * 60)
+        await washdata(hass, state, program=program, remaining=minutes)
+        a = hass.states.get(WASHER).attributes
+        shown.append((a["remaining_min"], a["remaining_max"]))
+
+    await at(0, 20)
+    await at(2, 17)
+    await at(2, 19)  # higher: low end 15 – 19
+    await at(2, 15)  # low 13, WashData 15: close → one number
+    await at(2, 5)  # lower: taken
+    await at(2, 15)  # 3 – 15
+    assert shown == [(20, 20), (17, 17), (15, 19), (13, 13), (5, 5), (3, 15)]
+    await at(4, 14)  # the low end reached 0: WashData's value again
+    assert shown[-1] == (14, 14)
+    await at(2, 30)  # higher …
+    await at(10, 28)  # … for 10 minutes: re-anchored
+    assert shown[-2] == (12, 30) and shown[-1] == (28, 28)
+    await at(1, 60, program="Pflegeleicht")  # another program: its value
+    assert shown[-1] == (60, 60)
+    hass.states.async_set(PROGRAM, "unknown")  # a flicker of the program is no change
+    await hass.async_block_till_done()
+    await at(1, 75, program="Pflegeleicht")
+    assert shown[-1] == (59, 75)
     end = hass.states.get("sensor.kitchen_washer_timer_end").state
-    await tick(hass, freezer, 60)
-    await washdata(hass, "running", remaining=55)  # higher again, same program: the end stays
-    assert hass.states.get("sensor.kitchen_washer_timer_end").state == end
-    await washdata(hass, "finished")
-    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_washer_stop"}, blocking=True)
-    await washdata(hass, "idle", program="off")
-    await washdata(hass, "running", program="Baumwolle 60", remaining=90)  # a new cycle starts fresh
-    assert hass.states.get(WASHER).attributes["remaining_minutes"] == 90
+    await washdata(hass, "paused")
+    await tick(hass, freezer, 1800)
+    await washdata(hass, "running")  # after the pause, the end is from now on
+    assert hass.states.get("sensor.kitchen_washer_timer_end").state > end
+    a = hass.states.get(WASHER).attributes
+    assert (a["remaining_min"], a["remaining_max"]) == (75, 75)  # still higher after 30 minutes: WashData's value
+
+
+async def test_the_low_end_stands_while_paused(hass: HomeAssistant, kitchen, freezer) -> None:
+    device = await washdata_device(hass)
+    await add_washdata_station(hass, kitchen, device)
+    await washdata(hass, "running", program="Baumwolle 60", remaining=20)
+    await washdata(hass, "paused")
+    assert hass.states.get(WASHER).attributes["remaining_min_at"] is None
+    await tick(hass, freezer, 300)
+    await washdata(hass, "running")
+    a = hass.states.get(WASHER).attributes
+    assert a["remaining_min"] == 20 and a["remaining_min_at"] is not None

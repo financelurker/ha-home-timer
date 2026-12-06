@@ -34,7 +34,7 @@ One card shows what the station does and offers what fits right now – one grid
 
 A [power station](power.md) that rings when its appliance is done shows one estimate instead of a countdown – "~4 min", from its usual duration – with the time it has been running and the power; its bar is dashed, as every estimate. *Don't ring* stops the timer for this run only; the appliance runs on (with *Undo*). While the station is still learning – fewer than 3 runs marked – *It's done* marks the real end of the run going on (the station's *Done now* button), and the card says how many runs are marked. Switched off, the card shows its last run.
 
-A power station that starts a preset when switched on works like a station by hand. A station that [follows WashData](washdata.md#on-the-card) shows WashData's time left, program, phase and progress, with the program's phases under the bar.
+A power station that starts a preset when switched on works like a station by hand. A station that [follows WashData](washdata.md#on-the-card) shows WashData's time left – steadied, as a range while WashData jumps – with program, phase and power, a dashed bar of what is left and the program's phases under it.
 
 ## Area card
 

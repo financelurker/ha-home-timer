@@ -1060,7 +1060,14 @@ class HomeTimerPanel extends LitElement {
       [t("washdata.key.washer_state"), a.washdata_state ? t(`washdata.state.${a.washdata_state}`) : t("washdata.unavailable")],
       [t("washdata.key.washer_program"), a.program || "–"],
       [t("washdata.key.current_phase"), a.phase || "–"],
-      [t("washdata.key.time_remaining"), a.remaining_minutes != null ? formatDuration(a.remaining_minutes * 60) : "–"],
+      [
+        t("washdata.key.time_remaining"),
+        a.remaining_min == null
+          ? "–"
+          : a.remaining_max > a.remaining_min
+            ? `~${formatDuration(a.remaining_min * 60)} – ${formatDuration(a.remaining_max * 60)}`
+            : `~${formatDuration(a.remaining_min * 60)}`,
+      ],
       [t("washdata.key.cycle_progress"), a.progress != null ? `${Math.round(a.progress)} %` : "–"],
       [t("washdata.last"), a.last_run ? `${a.last_program ? `${a.last_program} · ` : ""}${formatDuration(a.last_run)}` : "–"],
     ];

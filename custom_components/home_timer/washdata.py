@@ -106,6 +106,86 @@ def _phases(state: Any) -> list[dict[str, Any]]:
     return phases
 
 
+CLOSE_MINUTES = 2  # a low end and WashData's value this close (or within CLOSE_SHARE) show as one number
+CLOSE_SHARE = 0.1
+REANCHOR_AFTER = timedelta(minutes=10)  # WashData higher for this long: its value again
+
+
+class Estimate:
+    """WashData's minutes left, steadied: they jump back and forth.
+
+    - A lower reading is taken: the low end.
+    - The low end counts down with the clock while the cycle runs (not while paused).
+    - A higher reading shows as a range, low end – WashData's value (one number when close).
+    - Higher for 10 minutes, the low end down to 0, or another program: WashData's value again.
+    """
+
+    def __init__(self) -> None:
+        self.low: float | None = None  # minutes, as of low_at
+        self.low_at: datetime | None = None  # None: not counting (paused)
+        self.high: float | None = None  # WashData's last reading
+        self.high_at: datetime | None = None  # when WashData's minutes last changed, or the cycle went on
+        self.above_since: datetime | None = None
+        self.program: str | None = None  # the last real program (a flicker to none is no change)
+        self.fresh = False  # another program was just recognised: its next minutes count too
+
+    def low_now(self, now: datetime) -> float | None:
+        if self.low is None:
+            return None
+        if self.low_at is None:
+            return self.low
+        return max(0.0, self.low - (now - self.low_at).total_seconds() / 60)
+
+    def reading(self, minutes: float | None, program: str | None, now: datetime, *, counting: bool, changed_at: datetime) -> None:
+        """WashData's minutes (and program) as they are now; ``counting``: the cycle runs (not paused)."""
+        self.pause(now, counting=counting)
+        if minutes is None:
+            return
+        new_minutes = minutes != self.high
+        if new_minutes:
+            self.high, self.high_at = minutes, max(changed_at, self.high_at or changed_at)
+        other_program = program is not None and self.program is not None and program != self.program
+        if program is not None:
+            self.program = program
+        low = self.low_now(now)
+        # WashData may change the program and the minutes in either order: after another
+        # program, its next minutes count too
+        fresh, self.fresh = self.fresh and new_minutes, other_program or (self.fresh and not new_minutes)
+        if low is None or other_program or fresh or minutes <= low:
+            self._anchor(minutes, now, counting)
+        elif self.above_since is None:
+            self.above_since = now
+        elif now - self.above_since >= REANCHOR_AFTER or low <= 0:
+            self._anchor(minutes, now, counting)
+
+    def pause(self, now: datetime, *, counting: bool) -> None:
+        """The cycle paused (the low end stops) or went on (it counts again; WashData's minutes from now)."""
+        if counting and self.low is not None and self.low_at is None:
+            self.low_at = now
+            self.high_at = now if self.high_at is None or self.high_at < now else self.high_at
+        elif not counting and self.low_at is not None:
+            self.low, self.low_at = self.low_now(now), None
+
+    def _anchor(self, minutes: float, now: datetime, counting: bool) -> None:
+        self.low, self.low_at, self.above_since = minutes, now if counting else None, None
+
+    def shown(self, now: datetime) -> tuple[float | None, float | None]:
+        """(low, high) to show; equal when close."""
+        low = self.low_now(now)
+        if low is None:
+            return None, None
+        high = self.high if self.high is not None and self.high > low else low
+        if high - low <= max(CLOSE_MINUTES, CLOSE_SHARE * high):
+            high = low
+        return round(low, 1), round(high, 1)
+
+    def end(self) -> datetime | None:
+        """The later end: WashData's minutes from when they last changed (or the cycle went on)."""
+        if self.high is None or self.high_at is None:
+            return None
+        return self.high_at.replace(microsecond=0) + timedelta(minutes=self.high)
+
+
 class WashDataFollower:
     """Follows a WashData device: starts the station's open timer when a cycle starts,
     finishes it when the cycle is done, cancels it when the cycle is interrupted.
@@ -123,12 +203,7 @@ class WashDataFollower:
         self.state: str | None = None  # WashData's state, None while unavailable
         self.in_cycle = False  # a cycle goes on (kept while WashData is unavailable for a moment)
         self.program: str | None = None  # the cycle's program as last known (it is gone when it ends)
-        # the minutes left as shown: WashData's estimate jumps back and forth, so the lowest so far
-        # holds until a lower one comes – or WashData recognises another program
-        self.held: float | None = None
-        self.held_at: datetime | None = None  # when WashData reported the held minutes
-        self.held_program: str | None = None
-        self._fresh = False  # the program just changed: its next minutes count, higher or not
+        self.estimate = Estimate()  # WashData's minutes left, steadied
         self._unsubs: list[CALLBACK_TYPE] = []
 
     # ------------------------------------------------------------ life cycle
@@ -162,41 +237,42 @@ class WashDataFollower:
     def value(self, key: str) -> Any:
         return self.engine.hass.states.get(self.entities[key]) if key in self.entities else None
 
-    def _hold(self, *, reading: bool = False) -> None:
-        """Take WashData's minutes left if they are lower than those shown, or the program changed
-        (then also its next reading: WashData may update the program and the minutes in either order).
-        ``reading``: the minutes left just changed."""
-        state = self.value(KEY_REMAINING)
-        remaining = _number(state)
-        if not self.in_cycle or remaining is None:
+    def _read_minutes(self) -> None:
+        """Pass WashData's minutes left (and program) to the estimate."""
+        if not self.in_cycle:
             return
-        program = _program(self.value(KEY_PROGRAM))
-        changed = program != self.held_program
-        if self.held is None or remaining < self.held or changed or (reading and self._fresh):
-            self._fresh = changed and self.held is not None
-            self.held, self.held_at, self.held_program = remaining, state.last_changed.replace(microsecond=0), program
+        state = self.value(KEY_REMAINING)
+        self.estimate.reading(
+            _number(state),
+            _program(self.value(KEY_PROGRAM)),
+            dt_util.utcnow(),
+            counting=self.state in RUNNING,
+            changed_at=state.last_changed if state is not None else dt_util.utcnow(),
+        )
 
     def attributes(self) -> dict[str, Any]:
         """What the station's sensor shows of WashData (for the station card and automations)."""
-        remaining = self.held if self.in_cycle else None
+        now = dt_util.utcnow()
+        low, high = self.estimate.shown(now) if self.in_cycle else (None, None)
         total = _number(self.value(KEY_TOTAL))
         return {
             "washdata_state": self.state,
             "program": (_program(self.value(KEY_PROGRAM)) or self.program) if self.running else None,
             "phase": _program(self.value(KEY_PHASE)),
             "phases": _phases(self.value(KEY_PROGRAM)) if self.running else [],
-            "remaining_minutes": remaining,
+            # minutes left as of remaining_min_at: a range while WashData jumps higher (equal when
+            # close); the low end counts down from then (remaining_min_at is none while paused)
+            "remaining_min": low,
+            "remaining_max": high,
+            "remaining_min_at": now.isoformat() if low is not None and self.estimate.low_at is not None else None,
             "total_minutes": total,
             "progress": _number(self.value(KEY_PROGRESS)),
             "power": _number(self.value(KEY_POWER)),
         }
 
     def expected_end(self) -> datetime | None:
-        """WashData's estimate while a cycle runs (None without one, and while paused): the held
-        minutes from when WashData reported them, so the end does not move with every reading."""
-        if self.held is None or self.held_at is None or self.state not in RUNNING:
-            return None
-        return self.held_at + timedelta(minutes=self.held)
+        """The later end of the estimate (WashData's minutes), none while paused."""
+        return self.estimate.end() if self.state in RUNNING else None
 
     def _ours(self) -> Any:
         timer = self.engine.timer_at(self.station.id)
@@ -212,7 +288,7 @@ class WashDataFollower:
             program = _program(self.value(KEY_PROGRAM))
             if program and self.running:
                 self.program = program
-            self._hold(reading=event.data.get("entity_id") == self.entities.get(KEY_REMAINING))
+            self._read_minutes()
             self.engine.notify_power()  # program, phase, time left: the station's sensor shows them
 
     @callback
@@ -227,9 +303,8 @@ class WashDataFollower:
         self.in_cycle = self.state in CYCLE
         if new_cycle:
             self.program = None
-            self.held = self.held_at = self.held_program = None
-            self._fresh = False
-        self._hold()
+            self.estimate = Estimate()
+        self._read_minutes()
         program = _program(self.value(KEY_PROGRAM))
         if program and (self.in_cycle or self.state in DONE):
             self.program = program

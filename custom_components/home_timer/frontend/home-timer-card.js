@@ -40,6 +40,11 @@ const overtime = (seconds) => {
   if (s < 3600) return `+${hms(s)}`;
   return `+${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
 };
+// a range from an hour on: "0:55–1:10 h"
+const rangeHours = (low, high) => {
+  const hm = (m) => `${Math.floor(Math.round(m) / 60)}:${String(Math.round(m) % 60).padStart(2, "0")}`;
+  return `${hm(low)}–${hm(high)} h`;
+};
 // a cycle's length: "45 min", "1:12 h"
 const longDuration = (seconds) => {
   const m = Math.max(0, Math.round(seconds / 60));
@@ -415,8 +420,24 @@ class HomeTimerCardBase extends LitElement {
       background: var(--ht-run);
       transition: width 1s linear;
     }
-    .bar.est i {
-      background: repeating-linear-gradient(90deg, var(--ht-run) 0 8px, transparent 8px 12px);
+    .bar {
+      position: relative;
+    }
+    .bar.est i,
+    .bar.est.dim i {
+      background: repeating-linear-gradient(270deg, var(--ht-run) 0 8px, transparent 8px 12px); /* anchored right: steady while it drains */
+    }
+    .bar.est.dim i {
+      background: repeating-linear-gradient(270deg, var(--disabled-text-color, var(--secondary-text-color)) 0 8px, transparent 8px 12px);
+    }
+    .bar u {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      border: 1px solid var(--ht-run);
+      border-radius: 2px;
+      box-sizing: border-box;
     }
     .bar.dim i {
       background: var(--disabled-text-color, var(--secondary-text-color));
@@ -861,7 +882,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
       cls = "offline";
       body = html`${this.header(icon, name, this.t("wd_unavailable"))}
         <div>
-          <div class="big dim">${a.remaining_minutes != null ? longDuration(a.remaining_minutes * 60) : "–"}</div>
+          <div class="big dim">${this.washdataLeft(a) ?? "–"}</div>
           <div class="sub">${[this.t("last_known"), a.program, a.phase].filter(Boolean).join(" · ")}</div>
         </div>`;
     } else if (status === "ringing") {
@@ -877,10 +898,11 @@ class HomeTimerStationCard extends HomeTimerCardBase {
       const ours = status === "active";
       const elapsed = secondsSince(a.started_at) ?? 0;
       let big;
-      if (a.remaining_minutes != null) big = `~${longDuration(a.remaining_minutes * 60)}`; // WashData's estimate, held
+      const left = this.washdataLeft(a);
+      if (left != null) big = left; // WashData's estimate, steadied: "~12 min" or "~3–15 min"
       else if (!a.program && a.usual_duration && elapsed > 600) big = `~${longDuration(Math.max(60, a.usual_duration - elapsed))}`;
       else big = hms(elapsed);
-      const program = a.program || (a.remaining_minutes == null && elapsed <= 600 ? this.t("wd_detecting") : this.t("wd_unknown_program"));
+      const program = a.program || (a.remaining_min == null && elapsed <= 600 ? this.t("wd_detecting") : this.t("wd_unknown_program"));
       const sub = paused
         ? [a.program, this.t("wd_paused_at_machine")]
         : [program, a.phase, !a.program && a.usual_duration && elapsed > 600 ? this.t("usually") : null, power];
@@ -907,29 +929,49 @@ class HomeTimerStationCard extends HomeTimerCardBase {
     return html`<ha-card class=${cls}><div class="cd">${body}${this.toastView()}</div></ha-card>`;
   }
 
-  // WashData's cycle: what is left as a draining, dashed bar (an estimate), the program's phases under it
+  // WashData's minutes left now: [low, high] (the low end counts down here too, between updates)
+  washdataRange(a) {
+    if (a.remaining_min == null) return null;
+    const counted = a.remaining_min_at ? Math.max(0, (now() - Date.parse(a.remaining_min_at)) / 60000) : 0;
+    const low = Math.max(0, a.remaining_min - counted);
+    const high = Math.max(low, a.remaining_max ?? low);
+    return high - low <= Math.max(2, 0.1 * high) ? [low, low] : [low, high];
+  }
+
+  washdataLeft(a) {
+    const range = this.washdataRange(a);
+    if (!range) return null;
+    const [low, high] = range;
+    if (low === high) return `~${longDuration(low * 60)}`;
+    return high >= 60 ? `~${rangeHours(low, high)}` : `~${Math.round(low)}–${Math.round(high)} min`;
+  }
+
+  // WashData's cycle: what is left as a draining, dashed bar (an estimate) – up to WashData's own
+  // value as an outline while it is a range – and the program's phases under it
   washdataBar(a, paused) {
-    let share = null;
-    if (a.remaining_minutes != null && a.total_minutes) share = (100 * a.remaining_minutes) / a.total_minutes;
-    else if (a.progress != null) share = 100 - a.progress;
-    share = share == null ? 0 : Math.min(100, Math.max(0, share));
+    const range = this.washdataRange(a);
+    const elapsed = (secondsSince(a.started_at) ?? 0) / 60;
+    const total = Math.max(a.total_minutes || 0, range ? elapsed + range[1] : 0);
+    const pct = (m) => (total ? Math.min(100, Math.max(0, (100 * m) / total)) : 0);
     const phases = a.phases; // drawn in WashData's phase editor, from its program sensor
     let labels = nothing;
     if (phases?.length) {
       // as WashData places them: minutes into the program, over its length (or the usual one)
-      const span = Math.max(...phases.map((p) => p.end), a.total_minutes || (a.usual_duration ? a.usual_duration / 60 : 0));
-      const at = (span * (100 - share)) / 100; // minutes into the program now
+      const span = Math.max(...phases.map((p) => p.end), total || (a.usual_duration ? a.usual_duration / 60 : 0));
       labels = html`<div class="phases">${phases.map((p) => {
-        const cls = p.name === a.phase ? "on" : p.end <= at ? "past" : "";
+        const cls = p.name === a.phase ? "on" : p.end <= elapsed ? "past" : "";
         return html`<span class=${cls} style="left:${(100 * p.start) / span}%;width:${(100 * (p.end - p.start)) / span}%">${p.name}</span>`;
       })}</div>`;
     }
-    return html`<div>${this.bar(share, { paused, estimate: true })}${labels}</div>`;
+    if (!range) return labels === nothing ? nothing : html`<div>${labels}</div>`; // no estimate yet: no bar
+    return html`<div>${this.bar(pct(range[0]), { paused, estimate: true, upTo: range[1] > range[0] ? pct(range[1]) : null })}${labels}</div>`;
   }
 
   // a countdown bar: filled is what is left, draining from the left; dashed: an estimate
-  bar(share, { paused = false, estimate = false } = {}) {
-    return html`<div class="bar ${paused ? "dim" : ""} ${estimate ? "est" : ""}"><i style="width:${share}%"></i></div>`;
+  bar(share, { paused = false, estimate = false, upTo = null } = {}) {
+    return html`<div class="bar ${paused ? "dim" : ""} ${estimate ? "est" : ""}">
+      ${upTo != null ? html`<u style="width:${upTo}%"></u>` : nothing}<i style="width:${share}%"></i>
+    </div>`;
   }
 
   when(iso) {
