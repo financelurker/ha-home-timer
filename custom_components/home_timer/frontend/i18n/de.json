@@ -451,7 +451,7 @@
   "card.undo": "Rückgängig",
   "card.add_time_first": "Zuerst Zeit hinzufügen",
   "card.type_hint": "Auf die Zeit tippen, um sie einzugeben",
-  "card.type_minutes": "Minuten, oder 1:30 für 1 h 30",
+  "card.type_minutes": "Minuten, z. B. 25 oder 90",
   "card.closes_in": "Schließt in {s} s ohne Eingabe",
   "card.no_timer": "Kein Timer läuft",
   "card.timers": "Timer",

@@ -132,6 +132,7 @@ class StationTimerSensor(StationEntity, SensorEntity):
                 1 for r in self.engine.runs.list(self.station.id) if (r.get("marks") or {}).get("done") is not None and not r.get("skip")
             )
             attrs["marked_runs"] = marked
+            attrs["marks_needed"] = MIN_MARKED
             attrs["learning"] = marked < MIN_MARKED
             attrs["marked_now"] = bool(watcher and watcher.running and watcher.mark is not None)
             if len(power.done.steps) > 1:

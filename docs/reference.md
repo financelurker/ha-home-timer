@@ -96,6 +96,6 @@ Attributes of `sensor.<area>_<station>`:
 | `elapsed` | seconds since it started (not recorded) |
 | `by_power`, `running`, `power_sensor`, `done_rule`, `steps_met` | power stations: the kind (`until_off`, `start_preset`, `warn`), whether the appliance runs, its sensor, the done rule in words (`until_off` only), how many of its steps are met in the run going on (with more than one step) |
 | `usual_duration`, `last_run` | power stations: the median of the last runs and the last run, in seconds (empty before the first) |
-| `marked_runs`, `learning`, `marked_now` | power stations that ring when done: how many stored runs are marked (not left out), whether that is fewer than the 3 the panel needs for suggestions, and whether *Done now* was pressed in the run going on |
+| `marked_runs`, `marks_needed`, `learning`, `marked_now` | power stations that ring when done: how many stored runs are marked (not left out), how many the panel needs for suggestions (3), whether there are fewer, and whether *Done now* was pressed in the run going on |
 
 Actions, events and device triggers: see [Automations](automations.md). States and options: see [Timers](timers.md).

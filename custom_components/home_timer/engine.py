@@ -764,8 +764,7 @@ class AreaTimers:
         if timer.station == station_id:
             return timer
         if (other := self.timer_at(station_id)) is not None:
-            self.cancel(other.id, reason=REASON_REPLACED)
-            self._replaced_by([other.id], timer.id)
+            self.cancel(other.id, reason=REASON_REPLACED)  # restorable; restoring it replaces this one back
         known = self.stations
         previous_id = timer.station
         previous_name = (known[previous_id].name if previous_id in known else timer.station_name) if previous_id else None
@@ -821,9 +820,14 @@ class AreaTimers:
         self._forget_old()
         if timer_id not in self._removed:
             raise TimerError("not_restorable", timer_id=timer_id)
-        timer, removed_at, replaced_by = self._removed.pop(timer_id)
+        timer, removed_at, replaced_by = self._removed[timer_id]
         if timer.station is not None and timer.station not in self.stations:
             raise TimerError("unknown_station", station=timer.station_name or timer.station)
+        watcher = self.watcher(timer.station) if timer.open and timer.station else None
+        if timer.open and not (watcher and watcher.running):
+            # a power station's open timer finishes only by its watcher: the run it belonged to is over
+            raise TimerError("not_restorable", timer_id=timer_id)
+        del self._removed[timer_id]
         if replaced_by is not None and replaced_by in self.timers:
             self.cancel(replaced_by, reason=REASON_RESTORED)
         if timer.station is not None and (other := self.timer_at(timer.station)) is not None:
@@ -836,6 +840,8 @@ class AreaTimers:
         elif timer.status == STATUS_RINGING:
             timer.ring_anchor = now  # reminders and auto-dismiss count again
         self.timers[timer.id] = timer
+        if watcher is not None:
+            watcher.timer_id = timer.id  # the run going on finishes it again
         self._schedule(timer)
         self._fire(EVENT_RESTORED, timer)
         self._changed()

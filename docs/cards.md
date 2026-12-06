@@ -24,7 +24,7 @@ One card shows what the station does and offers what fits right now – one grid
 | Paused | the time left, dimmed | *Resume*, *Stop*, *+1 min*, *+5 min* |
 | Ringing | the whole card red, the overtime (from an hour on "+1 h 05") | *Stop*, *+1 min · ring again later* (then the card says *Snoozed*) |
 
-**Custom** opens a time in the card: start at 0:00, add with *+1*, *+5*, *+10 min*, take away with *−1 min*, or tap the time and type it (*25*, or *1:30* for an hour and a half), then *Start*. *Cancel* closes it, and so does doing nothing for 30 seconds. *Start* at 0:00 only asks for a time. When the station starts ringing, or a power station starts by itself, the custom time closes.
+**Custom** opens a time in the card: start at 0:00, add with *+1*, *+5*, *+10 min*, take away with *−1 min*, or tap the time and type the minutes (*25*, *90*), then *Start*. *Cancel* closes it, and so does doing nothing for 30 seconds. *Start* at 0:00 only asks for a time. When the station starts ringing, or a power station starts by itself, the custom time closes.
 
 ![Custom: 7 minutes composed, Cancel and Start](images/cards-compose.png)
 
