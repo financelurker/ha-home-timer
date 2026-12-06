@@ -325,6 +325,7 @@ def main() -> None:
             go(page, "/dashboard-timers/kitchen", 5000)
             page.screenshot(path=OUT / "dashboard.png")
         if want("cards"):
+            page.set_viewport_size({"width": 1366, "height": 1000})  # the area card's last row too
             go(page, "/dashboard-timers/cards", 5000)
             check("the cards are defined", page.evaluate("!!customElements.get('home-timer-station-card') && !!customElements.get('home-timer-area-card')"))
             page.screenshot(path=OUT / "cards.png")

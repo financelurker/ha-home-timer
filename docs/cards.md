@@ -26,7 +26,7 @@ One card shows what the station does and offers what fits right now – one grid
 
 **Custom timer** opens a time in the card: start at 0:00, add with *+1*, *+5*, *+10 min*, take away with *−1 min*, or tap the time and type the minutes (*25*, *90*), then *Start*. *Cancel* closes it, and so does doing nothing for 30 seconds. *Start* at 0:00 only asks for a time. When the station starts ringing, or a power station starts by itself, it closes.
 
-![Custom: 7 minutes composed, Cancel and Start](images/cards-compose.png)
+![Custom timer: 7 minutes composed, Cancel and Start](images/cards-compose.png)
 
 **Undo.** After *Stop* – also while it rings – and when a new start replaced the station's timer, the card offers *Undo* for a few seconds. It brings the timer back as it was ([`home_timer.restore`](automations.md#actions)): a running one goes on with the time it had left, its preset's switch turns on again, a stopped ringing one rings again. *Undo* shows only on the screen where you tapped.
 
