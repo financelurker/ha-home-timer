@@ -406,12 +406,17 @@ class HomeTimerCardBase extends LitElement {
       background: var(--ht-fill);
       border-radius: 2px;
       overflow: hidden;
+      display: flex;
+      justify-content: flex-end; /* what is left stays at the right end: the bar drains from the left */
     }
     .bar i {
       display: block;
       height: 4px;
       background: var(--ht-run);
       transition: width 1s linear;
+    }
+    .bar.est i {
+      background: repeating-linear-gradient(90deg, var(--ht-run) 0 8px, transparent 8px 12px);
     }
     .bar.dim i {
       background: var(--disabled-text-color, var(--secondary-text-color));
@@ -604,6 +609,10 @@ class HomeTimerCardBase extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .phases span.past {
+      text-decoration: line-through;
+      opacity: 0.6;
+    }
     .phases span.on {
       color: var(--primary-text-color);
       font-weight: 500;
@@ -704,7 +713,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
       cls = status === "active" ? "run" : "";
       const paused = status === "paused";
       const left = paused ? a.remaining : secondsUntil(a.ends_at);
-      const progress = a.duration ? Math.min(100, Math.max(0, 100 * (1 - left / a.duration))) : 0;
+      const share = a.duration ? Math.min(100, Math.max(0, (100 * left) / a.duration)) : 0; // what is left
       const snoozed = this._snoozedId === a.timer_id && !paused;
       const label = paused ? this.t("paused") : snoozed ? this.t("snoozed") : this.t("running");
       const sub = paused
@@ -719,7 +728,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
                 <div class="big ${paused ? "dim" : ""}">${hms(left)}</div>
                 <div class="sub">${sub}</div>
               </div>
-              <div class="bar ${paused ? "dim" : ""}"><i style="width:${progress}%"></i></div>
+              ${this.bar(share, { paused })}
               ${this.controls({
                 paused,
                 onPause: () => this.call("pause", entityId, { timer_id: a.timer_id }),
@@ -809,6 +818,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
           <div class="big">${estimate}</div>
           <div class="sub">${sub.filter(Boolean).join(" · ")}</div>
         </div>
+        ${left != null ? this.bar(Math.min(100, Math.max(0, (100 * left) / a.usual_duration)), { estimate: true }) : nothing}
         <div class="row ${doneButton ? "" : "one"}">
           ${doneButton
             ? a.marked_now
@@ -867,7 +877,7 @@ class HomeTimerStationCard extends HomeTimerCardBase {
       const ours = status === "active";
       const elapsed = secondsSince(a.started_at) ?? 0;
       let big;
-      if (a.remaining_minutes != null) big = longDuration(a.remaining_minutes * 60);
+      if (a.remaining_minutes != null) big = `~${longDuration(a.remaining_minutes * 60)}`; // WashData's estimate, held
       else if (!a.program && a.usual_duration && elapsed > 600) big = `~${longDuration(Math.max(60, a.usual_duration - elapsed))}`;
       else big = hms(elapsed);
       const program = a.program || (a.remaining_minutes == null && elapsed <= 600 ? this.t("wd_detecting") : this.t("wd_unknown_program"));
@@ -897,22 +907,29 @@ class HomeTimerStationCard extends HomeTimerCardBase {
     return html`<ha-card class=${cls}><div class="cd">${body}${this.toastView()}</div></ha-card>`;
   }
 
-  // WashData's progress, with the program's phases under it when WashData has them
+  // WashData's cycle: what is left as a draining, dashed bar (an estimate), the program's phases under it
   washdataBar(a, paused) {
-    const progress = a.progress != null ? Math.min(100, Math.max(0, a.progress)) : null;
+    let share = null;
+    if (a.remaining_minutes != null && a.total_minutes) share = (100 * a.remaining_minutes) / a.total_minutes;
+    else if (a.progress != null) share = 100 - a.progress;
+    share = share == null ? 0 : Math.min(100, Math.max(0, share));
     const phases = a.phases; // drawn in WashData's phase editor, from its program sensor
     let labels = nothing;
     if (phases?.length) {
       // as WashData places them: minutes into the program, over its length (or the usual one)
       const span = Math.max(...phases.map((p) => p.end), a.total_minutes || (a.usual_duration ? a.usual_duration / 60 : 0));
-      labels = html`<div class="phases">${phases.map(
-        (p) => html`<span class=${p.name === a.phase ? "on" : ""} style="left:${(100 * p.start) / span}%;width:${(100 * (p.end - p.start)) / span}%">${p.name}</span>`,
-      )}</div>`;
+      const at = (span * (100 - share)) / 100; // minutes into the program now
+      labels = html`<div class="phases">${phases.map((p) => {
+        const cls = p.name === a.phase ? "on" : p.end <= at ? "past" : "";
+        return html`<span class=${cls} style="left:${(100 * p.start) / span}%;width:${(100 * (p.end - p.start)) / span}%">${p.name}</span>`;
+      })}</div>`;
     }
-    return html`<div>
-      <div class="bar ${paused ? "dim" : ""}"><i style="width:${progress ?? 0}%"></i></div>
-      ${labels}
-    </div>`;
+    return html`<div>${this.bar(share, { paused, estimate: true })}${labels}</div>`;
+  }
+
+  // a countdown bar: filled is what is left, draining from the left; dashed: an estimate
+  bar(share, { paused = false, estimate = false } = {}) {
+    return html`<div class="bar ${paused ? "dim" : ""} ${estimate ? "est" : ""}"><i style="width:${share}%"></i></div>`;
   }
 
   when(iso) {

@@ -37,7 +37,7 @@ When Home Assistant restarts during a cycle, the timer goes on; a cycle that fin
 
 ## On the card
 
-While it runs, the card shows WashData's time left big ("1:12 h"), under it the program, the phase and the power, and WashData's progress as a bar. Where you drew the program's phases in WashData's phase editor (WashData passes them on with its program), their names stand under the bar, the current one in bold – without drawn phases, the bar stands alone. Before WashData knows the program, the card counts up ("detecting program"); an unknown program shows the station's usual duration as a guess ("~1:40 h"). Off, it shows the last cycle: program, how long, when.
+While it runs, the card shows WashData's time left big ("~1:12 h"), under it the program, the phase and the power, and what is left as a dashed, draining bar. WashData's estimate jumps back and forth, so the lowest minutes so far hold until WashData reports fewer – a higher value counts only when WashData recognises another program. The station's sensor and its end time use the same held minutes. Where you drew the program's phases in WashData's phase editor (WashData passes them on with its program), their names stand under the bar, the current one in bold, past ones struck through – without drawn phases, the bar stands alone. Before WashData knows the program, the card counts up ("detecting program"); an unknown program shows the station's usual duration as a guess ("~1:40 h"). Off, it shows the last cycle: program, how long, when.
 
 ## For automations
 

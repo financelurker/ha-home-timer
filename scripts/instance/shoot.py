@@ -421,7 +421,7 @@ def main() -> None:
                   and "detecting" in card.locator(".sub").inner_text())
             step("running", washer_state="running", washer_program="Cotton 60", current_phase="Rinse", time_remaining=72,
                  total_duration=134, cycle_progress=46, current_power=410)
-            check("WashData's time left, big", card.locator(".big").inner_text().strip() == "1:12 h")
+            check("WashData's time left, big, as an estimate", card.locator(".big").inner_text().strip() == "~1:12 h")
             check("phase labels from WashData", card.locator(".phases span").count() == 3 and card.locator(".phases span.on").inner_text() == "Rinse")
             check("paused at the machine", "Paused" in step("paused", washer_state="user_paused"))
             step("running2", washer_state="running")

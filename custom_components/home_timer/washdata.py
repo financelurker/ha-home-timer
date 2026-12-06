@@ -123,6 +123,12 @@ class WashDataFollower:
         self.state: str | None = None  # WashData's state, None while unavailable
         self.in_cycle = False  # a cycle goes on (kept while WashData is unavailable for a moment)
         self.program: str | None = None  # the cycle's program as last known (it is gone when it ends)
+        # the minutes left as shown: WashData's estimate jumps back and forth, so the lowest so far
+        # holds until a lower one comes – or WashData recognises another program
+        self.held: float | None = None
+        self.held_at: datetime | None = None  # when WashData reported the held minutes
+        self.held_program: str | None = None
+        self._fresh = False  # the program just changed: its next minutes count, higher or not
         self._unsubs: list[CALLBACK_TYPE] = []
 
     # ------------------------------------------------------------ life cycle
@@ -156,9 +162,23 @@ class WashDataFollower:
     def value(self, key: str) -> Any:
         return self.engine.hass.states.get(self.entities[key]) if key in self.entities else None
 
+    def _hold(self, *, reading: bool = False) -> None:
+        """Take WashData's minutes left if they are lower than those shown, or the program changed
+        (then also its next reading: WashData may update the program and the minutes in either order).
+        ``reading``: the minutes left just changed."""
+        state = self.value(KEY_REMAINING)
+        remaining = _number(state)
+        if not self.in_cycle or remaining is None:
+            return
+        program = _program(self.value(KEY_PROGRAM))
+        changed = program != self.held_program
+        if self.held is None or remaining < self.held or changed or (reading and self._fresh):
+            self._fresh = changed and self.held is not None
+            self.held, self.held_at, self.held_program = remaining, state.last_changed.replace(microsecond=0), program
+
     def attributes(self) -> dict[str, Any]:
         """What the station's sensor shows of WashData (for the station card and automations)."""
-        remaining = _number(self.value(KEY_REMAINING))
+        remaining = self.held if self.in_cycle else None
         total = _number(self.value(KEY_TOTAL))
         return {
             "washdata_state": self.state,
@@ -172,13 +192,11 @@ class WashDataFollower:
         }
 
     def expected_end(self) -> datetime | None:
-        """WashData's estimate while a cycle runs (None without one, and while paused): its
-        whole minutes left from when they last changed, so the end does not move with every reading."""
-        state = self.value(KEY_REMAINING)
-        remaining = _number(state)
-        if remaining is None or self.state not in RUNNING:
+        """WashData's estimate while a cycle runs (None without one, and while paused): the held
+        minutes from when WashData reported them, so the end does not move with every reading."""
+        if self.held is None or self.held_at is None or self.state not in RUNNING:
             return None
-        return state.last_changed.replace(microsecond=0) + timedelta(minutes=remaining)
+        return self.held_at + timedelta(minutes=self.held)
 
     def _ours(self) -> Any:
         timer = self.engine.timer_at(self.station.id)
@@ -194,6 +212,7 @@ class WashDataFollower:
             program = _program(self.value(KEY_PROGRAM))
             if program and self.running:
                 self.program = program
+            self._hold(reading=event.data.get("entity_id") == self.entities.get(KEY_REMAINING))
             self.engine.notify_power()  # program, phase, time left: the station's sensor shows them
 
     @callback
@@ -208,6 +227,9 @@ class WashDataFollower:
         self.in_cycle = self.state in CYCLE
         if new_cycle:
             self.program = None
+            self.held = self.held_at = self.held_program = None
+            self._fresh = False
+        self._hold()
         program = _program(self.value(KEY_PROGRAM))
         if program and (self.in_cycle or self.state in DONE):
             self.program = program

@@ -242,3 +242,24 @@ async def test_the_end_follows_washdatas_minutes_not_every_reading(hass: HomeAss
     assert hass.states.get("sensor.kitchen_washer_timer_end").state == end
     await washdata(hass, "paused")
     assert hass.states.get("sensor.kitchen_washer_timer_end").state == "unknown"  # no end while paused
+
+
+async def test_the_minutes_left_hold_until_lower(hass: HomeAssistant, kitchen, freezer) -> None:
+    device = await washdata_device(hass)
+    await add_washdata_station(hass, kitchen, device)
+    shown = []
+    for program, minutes in (("Baumwolle 60", 40), ("Baumwolle 60", 35), ("Baumwolle 60", 38), ("Baumwolle 60", 30),
+                             ("Baumwolle 60", 35), ("Baumwolle 60", 28), ("Pflegeleicht", 52)):
+        await tick(hass, freezer, 60)
+        await washdata(hass, "running", program=program, remaining=minutes)
+        shown.append(hass.states.get(WASHER).attributes["remaining_minutes"])
+    assert shown == [40, 35, 35, 30, 30, 28, 52]  # higher only for another program
+    end = hass.states.get("sensor.kitchen_washer_timer_end").state
+    await tick(hass, freezer, 60)
+    await washdata(hass, "running", remaining=55)  # higher again, same program: the end stays
+    assert hass.states.get("sensor.kitchen_washer_timer_end").state == end
+    await washdata(hass, "finished")
+    await hass.services.async_call("button", "press", {"entity_id": "button.kitchen_washer_stop"}, blocking=True)
+    await washdata(hass, "idle", program="off")
+    await washdata(hass, "running", program="Baumwolle 60", remaining=90)  # a new cycle starts fresh
+    assert hass.states.get(WASHER).attributes["remaining_minutes"] == 90
